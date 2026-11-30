@@ -1,6 +1,7 @@
 import json
 from calendar import monthrange
 from datetime import date, timedelta
+from seo_analytics.services.accounts import ACCOUNT_CHOICES, account_setting, history_start, refresh_accounts
 
 from django.contrib.auth import get_user_model
 from django.conf import settings
@@ -41,6 +42,7 @@ class Command(BaseCommand):
     help = "Refreshes and warms the default SEO analytics reports."
 
     def add_arguments(self, parser):
+        parser.add_argument("--account", choices=("all", "iplast", "market"), default="all")
         parser.add_argument("--trigger", choices=[value for value, _ in SeoRefreshRun.Trigger.choices], default=SeoRefreshRun.Trigger.SCHEDULED)
         parser.add_argument("--user-id", type=int, default=0)
         parser.add_argument("--page", choices=PAGES, default="")
@@ -48,11 +50,16 @@ class Command(BaseCommand):
         parser.add_argument("--window", choices=("default", "two-months"), default="default")
 
     def handle(self, *args, **options):
+        accounts = refresh_accounts(options["account"], SeoBackfillCheckpoint, "warehouse", "METRIKA_COUNTER_ID")
+        for account in accounts:
+            self._handle_account(account, **{key: value for key, value in options.items() if key != "account"})
+
+    def _handle_account(self, account, **options):
         user = None
         if options["user_id"]:
             user = get_user_model().objects.filter(id=options["user_id"]).first()
         try:
-            run = start_run(trigger=options["trigger"], user=user)
+            run = start_run(trigger=options["trigger"], user=user, account=account)
         except Exception as exc:
             raise CommandError(str(exc))
 
@@ -61,16 +68,18 @@ class Command(BaseCommand):
         completed_through = today - timedelta(days=1)
         first_current_month = completed_through.replace(day=1)
         try:
-            max_loaded_month = seo_warehouse_max_month()
-            audience_needs_backfill = traffic_audience_needs_backfill()
+            refresh_accounts(account, SeoBackfillCheckpoint, "warehouse", "METRIKA_COUNTER_ID")
+            max_loaded_month = seo_warehouse_max_month(account)
+            audience_needs_backfill = traffic_audience_needs_backfill(account)
         except Exception as exc:
             fail_run(run, exc)
             raise CommandError(str(exc))
         if max_loaded_month is None or audience_needs_backfill:
-            refresh_from = date(2022, 1, 1)
+            refresh_from = history_start(account, seo=True)
         else:
             anchor_month = min(max_loaded_month.replace(day=1), first_current_month)
             refresh_from = (anchor_month - timedelta(days=1)).replace(day=1)
+        refresh_from = max(refresh_from, history_start(account, seo=True))
         base_filters = {
             "date_from": refresh_from.isoformat(),
             "date_to": completed_through.isoformat(),
@@ -87,23 +96,23 @@ class Command(BaseCommand):
         filter_sets = [base_filters]
         warehouse_from = date.fromisoformat(base_filters["date_from"])
         warehouse_to = date.fromisoformat(base_filters["date_to"])
-        stats = {"pages": {}, "filters": False, "goals": {}, "warehouse": {}}
+        stats = {"account": account, "pages": {}, "filters": False, "goals": {}, "warehouse": {}}
         try:
-            cache.delete_pattern("seo:report:v1:*")
+            cache.delete_pattern("seo:report:*")
             cache.delete_pattern("seo:report:v2:*")
             cache.delete_pattern("seo:metrika:v1:*")
             cache.delete("seo:filter-options:v1")
-            client = MetrikaClient(progress=lambda report_key, _status: heartbeat_run(run, {
+            client = MetrikaClient(account=account, progress=lambda report_key, _status: heartbeat_run(run, {
                 **stats,
                 "current_step": f"metrika:{report_key}",
             }))
             drop_legacy_report_mart()
             stats["goals"] = sync_goal_catalog(client)
             configuration = {
-                "goal_ids": list(SeoGoal.objects.filter(is_available=True).order_by("external_id").values_list("external_id", flat=True)),
-                "brand_masks": list(SeoBrandMask.objects.filter(is_active=True).order_by("mask").values_list("mask", flat=True)),
+                "goal_ids": list(SeoGoal.objects.filter(account=account, is_available=True).order_by("external_id").values_list("external_id", flat=True)),
+                "brand_masks": list(SeoBrandMask.objects.filter(account=account, is_active=True).order_by("mask").values_list("mask", flat=True)),
             }
-            checkpoint = SeoBackfillCheckpoint.objects.filter(key="warehouse").first()
+            checkpoint = SeoBackfillCheckpoint.objects.filter(key="warehouse" if account == "iplast" else "warehouse:market").first()
             if (
                 checkpoint is not None
                 and checkpoint.date_from < date(2022, 1, 1)
@@ -121,7 +130,7 @@ class Command(BaseCommand):
                 target_tables = create_seo_staged_tables()
                 try:
                     checkpoint = SeoBackfillCheckpoint.objects.create(
-                        key="warehouse",
+                        key="warehouse" if account == "iplast" else "warehouse:market",
                         date_from=warehouse_from,
                         date_to=warehouse_to,
                         tables=target_tables,
@@ -198,6 +207,7 @@ class Command(BaseCommand):
             publish_seo_staged_tables(checkpoint.tables)
             checkpoint.delete()
             checkpoint = None
+            cache.delete_pattern("seo:report:*")
             refresh_filter_options()
             cache.delete_pattern("seo:report:v3:*")
             cache.delete_pattern("seo:report:v4:*")

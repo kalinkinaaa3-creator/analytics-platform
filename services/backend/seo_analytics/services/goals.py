@@ -15,6 +15,7 @@ def _flatten_goals(goals, parent_id=None, level=0):
 
 
 def sync_goal_catalog(client):
+    account = getattr(client, "account", "iplast")
     source_goals = list(_flatten_goals(client.goals()))
     now = timezone.now()
     received_ids = []
@@ -28,11 +29,11 @@ def sync_goal_catalog(client):
                 continue
             name = str(source.get("name") or f"Цель {external_id}").strip()[:255]
             goal_type = str(source.get("type") or "")[:64]
-            goal = SeoGoal.objects.filter(external_id=external_id).first()
+            goal = SeoGoal.objects.filter(account=account, external_id=external_id).first()
             was_created = goal is None
             if was_created:
                 goal = SeoGoal.objects.create(
-                    external_id=external_id, name=name, source_name=name,
+                    account=account, external_id=external_id, name=name, source_name=name,
                     is_active=True, is_available=True, source_updated_at=now,
                     position=position * 10, parent_external_id=parent_id,
                     nesting_level=level, goal_type=goal_type,
@@ -41,7 +42,6 @@ def sync_goal_catalog(client):
                 goal.source_name = name
                 goal.is_available = True
                 goal.source_updated_at = now
-                goal.position = position * 10
                 goal.parent_external_id = parent_id
                 goal.nesting_level = level
                 goal.goal_type = goal_type
@@ -56,7 +56,7 @@ def sync_goal_catalog(client):
                 updated += 1
             received_ids.append(external_id)
 
-        SeoGoal.objects.exclude(external_id__in=received_ids).update(
+        SeoGoal.objects.filter(account=account).exclude(external_id__in=received_ids).update(
             is_available=False,
             is_active=False,
         )

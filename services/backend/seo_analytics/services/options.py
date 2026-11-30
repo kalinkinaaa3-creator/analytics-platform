@@ -2,6 +2,7 @@ from datetime import date
 
 from django.conf import settings
 from django.core.cache import cache
+from seo_analytics.services.accounts import selected_accounts, account_setting, metrika_token
 
 from seo_analytics.services.clickhouse import (
     CONVERSION_TABLE, LANDING_TABLE, PHRASE_TABLE, TRAFFIC_TABLE, ensure_seo_tables,
@@ -45,6 +46,8 @@ def get_filter_options(filters=None, page=""):
 
 def _dependent_options(filters, page):
     result = _static_options()
+    accounts = selected_accounts(filters.get("account", "all"))
+    result["metrika_configured"] = all(account_setting(account, "METRIKA_COUNTER_ID") and metrika_token(account) for account in accounts)
     if page == "search-phrases":
         table, columns = PHRASE_TABLE, ("search_engine", "robotness", "phrase_type")
     elif page in {"conversions", "unique-conversions"}:
@@ -58,14 +61,15 @@ def _dependent_options(filters, page):
         "robotness": "robotness", "phrase_type": "phrase_types",
     }
     client = ensure_seo_tables()
-    min_month, max_month = client.execute(f"SELECT minOrNull(month),maxOrNull(month) FROM {table}")[0]
+    min_month, max_month = client.execute(f"SELECT minOrNull(month),maxOrNull(month) FROM {table} WHERE account IN %(accounts)s", {"accounts": accounts})[0]
     result["data_range"] = {
         "min_month": min_month.isoformat() if min_month else None,
         "max_month": max_month.isoformat() if max_month else None,
     }
     for target in columns:
-        clauses = ["month >= %(date_from)s", "month <= %(date_to)s"]
+        clauses = ["month >= %(date_from)s", "month <= %(date_to)s", "account IN %(accounts)s"]
         query_params = {
+            "accounts": accounts,
             "date_from": date.fromisoformat(filters["date_from"]).replace(day=1),
             "date_to": date.fromisoformat(filters["date_to"]).replace(day=1),
         }

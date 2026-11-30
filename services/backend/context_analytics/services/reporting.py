@@ -13,13 +13,23 @@ from context_analytics.services.clickhouse import (
     CRITERIA_GOAL_TABLE, CRITERIA_TABLE, GOAL_TABLE, PERFORMANCE_TABLE, VISITOR_TABLE, ensure_tables,
 )
 from seo_analytics.models import SeoGoal
+from seo_analytics.services.accounts import selected_accounts, validate_account, GOAL_NAMES, ACCOUNT_LABELS
+from seo_analytics.services.report_goals import report_goals, goal_options, selected_goal
 
 
-SUPPORTED_PAGES = {"summary", "weekly", "lead_structure", "conversions", "criteria", "demography", "devices"}
-CACHE_VERSION = "v11"
+SUPPORTED_PAGES = {"summary", "weekly", "conversions", "criteria", "demography", "devices"}
+CACHE_VERSION = "v12"
 
 
 def normalize_query(params):
+    account = validate_account(params.get("account", "all"), allow_all=True)
+    goal = params.get("goal") or ""
+    if goal and goal not in GOAL_NAMES[:3]:
+        raise ValueError("Выберите одну из трёх целей отчёта.")
+    metric = params.get("metric", "leads")
+    if metric not in {"leads", "cr", "cpl"}:
+        raise ValueError("Неизвестный показатель.")
+    accounts = selected_accounts(account)
     today = timezone.localdate()
     campaigns = [int(value) for value in params.getlist("campaigns") if str(value).isdigit()]
     ad_groups = [int(value) for value in params.getlist("ad_groups") if str(value).isdigit()]
@@ -31,21 +41,22 @@ def normalize_query(params):
         # ad-group ID carrying the same displayed name, as requested by the report.
         ch = ensure_tables()
         names = [row[0] for row in ch.execute(
-            f"SELECT DISTINCT ad_group_name FROM {PERFORMANCE_TABLE} WHERE ad_group_id IN %(ad_groups)s",
-            {"ad_groups": tuple(ad_groups)},
+            f"SELECT DISTINCT ad_group_name FROM {PERFORMANCE_TABLE} WHERE account IN %(accounts)s AND ad_group_id IN %(ad_groups)s",
+            {"ad_groups": tuple(ad_groups), "accounts": accounts},
         )]
         if names:
             ad_groups = sorted(int(row[0]) for row in ch.execute(
-                f"SELECT DISTINCT ad_group_id FROM {PERFORMANCE_TABLE} WHERE ad_group_name IN %(ad_group_names)s",
-                {"ad_group_names": tuple(names)},
+                f"SELECT DISTINCT ad_group_id FROM {PERFORMANCE_TABLE} WHERE account IN %(accounts)s AND ad_group_name IN %(ad_group_names)s",
+                {"ad_group_names": tuple(names), "accounts": accounts},
             ))
     if campaign_types:
-        matching = set(ContextCampaign.objects.filter(campaign_type__in=campaign_types, is_available=True)
+        matching = set(ContextCampaign.objects.filter(account__in=accounts, campaign_type__in=campaign_types, is_available=True)
                        .values_list("external_id", flat=True))
         campaigns = sorted(matching.intersection(campaigns) if campaigns else matching)
         if not campaigns:
             campaigns = [-1]
     result = {
+        "account": account, "goal": goal, "metric": metric,
         "date_from": params.get("date_from") or today.replace(month=1, day=1).isoformat(),
         "date_to": params.get("date_to") or (today - timedelta(days=1)).isoformat(),
         "campaigns": campaigns,
@@ -62,8 +73,8 @@ def normalize_query(params):
 
 def _where(filters, alias="", include_criteria=False, include_ad_groups=True):
     prefix = f"{alias}." if alias else ""
-    clauses = [f"{prefix}date BETWEEN %(date_from)s AND %(date_to)s"]
-    params = {"date_from": filters["date_from"], "date_to": filters["date_to"]}
+    clauses = [f"{prefix}date BETWEEN %(date_from)s AND %(date_to)s", f"{prefix}account IN %(accounts)s"]
+    params = {"date_from": filters["date_from"], "date_to": filters["date_to"], "accounts": selected_accounts(filters.get("account", "all"))}
     if filters["campaigns"]:
         clauses.append(f"{prefix}campaign_id IN %(campaigns)s")
         params["campaigns"] = tuple(filters["campaigns"])
@@ -80,8 +91,8 @@ def _where(filters, alias="", include_criteria=False, include_ad_groups=True):
     return " AND ".join(clauses), params
 
 
-def _active_goals():
-    return list(SeoGoal.objects.filter(is_active=True, is_available=True).order_by("position", "id"))
+def _active_goals(filters):
+    return report_goals(filters, context=True)
 
 
 def _goal_config_version():
@@ -97,10 +108,10 @@ def _cache_key(page, filters):
 
 def _goal_where(filters):
     where, params = _where(filters)
-    goals = _active_goals()
+    goals = _active_goals(filters)
     if goals:
-        where += " AND goal_id IN %(goal_ids)s"
-        params["goal_ids"] = tuple(goal.external_id for goal in goals)
+        where += " AND (account, goal_id) IN %(goal_ids)s"
+        params["goal_ids"] = tuple((goal.account, goal.external_id) for goal in goals)
     else:
         where += " AND 0"
     return where, params, goals
@@ -160,10 +171,10 @@ def _criteria_metrics(ch, filters, base):
          sum(ifNull(avg_click_position,0)*clicks)/sumIf(clicks,avg_click_position>0))
       FROM {CRITERIA_TABLE} WHERE {where}""", params)[0]
     goal_where, goal_params = _where(filters, include_criteria=True)
-    goals = _active_goals()
+    goals = _active_goals(filters)
     if goals:
-        goal_where += " AND goal_id IN %(goal_ids)s"
-        goal_params["goal_ids"] = tuple(goal.external_id for goal in goals)
+        goal_where += " AND (account, goal_id) IN %(goal_ids)s"
+        goal_params["goal_ids"] = tuple((goal.account, goal.external_id) for goal in goals)
     else:
         goal_where += " AND 0"
     leads = ch.execute(f"SELECT sum(conversions) FROM {CRITERIA_GOAL_TABLE} WHERE {goal_where}", goal_params)[0][0] or 0
@@ -231,43 +242,32 @@ def _breakdown(ch, filters, dimensions):
 
 
 def _conversion_breakdown(ch, filters):
-    """Return one campaign/ad-group matrix built from this page's own filtered slice."""
     where, params = _where(filters)
     base_rows = ch.execute(
         f"""SELECT campaign_id,any(campaign_name),ad_group_id,any(ad_group_name),
           sum(clicks),toFloat64(sum(cost)) FROM {PERFORMANCE_TABLE}
-          WHERE {where} GROUP BY campaign_id,ad_group_id ORDER BY 2,4""",
-        params,
+          WHERE {where} GROUP BY campaign_id,ad_group_id ORDER BY 2,4""", params,
     )
-    goal_where, goal_params, goals = _goal_where(filters)
-    goal_rows = ch.execute(
-        f"""SELECT campaign_id,ad_group_id,goal_id,sum(conversions) FROM {GOAL_TABLE}
-          WHERE {goal_where} GROUP BY campaign_id,ad_group_id,goal_id""",
-        goal_params,
-    )
-    by_group = {}
-    totals = {str(goal.external_id): 0 for goal in goals}
-    for campaign_id, ad_group_id, goal_id, conversions in goal_rows:
-        value = int(conversions or 0)
-        by_group[(campaign_id, ad_group_id, str(goal_id))] = value
-        totals[str(goal_id)] = totals.get(str(goal_id), 0) + value
+    goal_where, goal_params, _ = _goal_where(filters)
+    leads_by_group = {
+        (campaign, group): int(value or 0)
+        for campaign, group, value in ch.execute(
+            f"SELECT campaign_id,ad_group_id,sum(conversions) FROM {GOAL_TABLE} "
+            f"WHERE {goal_where} GROUP BY campaign_id,ad_group_id", goal_params,
+        )
+    }
+    goal = selected_goal(filters)
     rows = []
-    for campaign_id, campaign_name, ad_group_id, ad_group_name, clicks, cost in base_rows:
-        values = {str(goal.external_id): by_group.get((campaign_id, ad_group_id, str(goal.external_id)), 0)
-                  for goal in goals}
-        leads = sum(values.values())
-        click_count, cost_value = int(clicks or 0), float(cost or 0)
-        rows.append({
-            "campaign_id": campaign_id, "campaign_name": campaign_name,
-            "ad_group_id": ad_group_id, "ad_group_name": ad_group_name,
-            "clicks": click_count, "cost": cost_value, "goals": values, "leads": leads,
-            "cr": leads * 100 / click_count if click_count else None,
-            "cpl": cost_value / leads if leads else None,
-        })
-    configured = [{"id": goal.external_id, "name": goal.name} for goal in goals]
-    goal_totals = [{"id": goal.external_id, "name": goal.name,
-                    "leads": totals.get(str(goal.external_id), 0)} for goal in goals]
-    return configured, goal_totals, rows
+    for campaign, campaign_name, group, group_name, clicks, cost in base_rows:
+        leads = leads_by_group.get((campaign, group), 0)
+        clicks, cost = int(clicks or 0), float(cost or 0)
+        rows.append({"campaign_id": campaign, "campaign_name": campaign_name,
+                     "ad_group_id": group, "ad_group_name": group_name,
+                     "clicks": clicks, "cost": cost, "leads": leads, "goals": {goal: leads},
+                     "cr": leads * 100 / clicks if clicks else None,
+                     "cpl": cost / leads if leads else None})
+    total = sum(row["leads"] for row in rows)
+    return [{"id": goal, "name": goal}], [{"id": goal, "name": goal, "leads": total}], rows
 
 
 def _daily_campaign_rows(ch, filters):
@@ -330,29 +330,12 @@ def get_export_report(page, filters):
         return {"campaigns": _daily_campaign_rows(ch, filters)}
     if page == "weekly":
         return {"weekly": _breakdown(ch, filters, ["date"])}
-    if page in {"lead_structure", "conversions"}:
-        base_rows = _daily_campaign_rows(ch, filters)
-        goal_where, goal_params, goals = _goal_where(filters)
-        goal_values = {
-            (row[0], row[1], row[2], str(row[3])): int(row[4] or 0)
-            for row in ch.execute(
-                f"SELECT date,campaign_id,ad_group_id,goal_id,sum(conversions) FROM {GOAL_TABLE} "
-                f"WHERE {goal_where} GROUP BY date,campaign_id,ad_group_id,goal_id",
-                goal_params,
-            )
-        }
-        for row in base_rows:
-            values = {str(goal.external_id): goal_values.get(
-                (row["date"], row["campaign_id"], row["ad_group_id"], str(goal.external_id)), 0
-            ) for goal in goals}
-            row["goals"] = values
-            row["leads"] = sum(values.values())
-            row["cr"] = row["leads"] * 100 / row["clicks"] if row["clicks"] else None
-            row["cpl"] = row["cost"] / row["leads"] if row["leads"] else None
-        return {
-            "configured_goals": [{"id": goal.external_id, "name": goal.name} for goal in goals],
-            "campaign_groups": base_rows,
-        }
+    if page == "conversions":
+        rows = _daily_campaign_rows(ch, filters)
+        goal = selected_goal(filters)
+        for row in rows:
+            row["goals"] = {goal: row["leads"]}
+        return {"configured_goals": [{"id": goal, "name": goal}], "campaign_groups": rows}
     if page == "devices":
         return {"rows": _breakdown(ch, filters, ["date", "device"])}
     if page == "demography":
@@ -368,10 +351,10 @@ def get_export_report(page, filters):
             params,
         )
         goal_where, goal_params = _where(filters, include_criteria=True)
-        goals = _active_goals()
+        goals = _active_goals(filters)
         if goals:
-            goal_where += " AND goal_id IN %(goal_ids)s"
-            goal_params["goal_ids"] = tuple(goal.external_id for goal in goals)
+            goal_where += " AND (account, goal_id) IN %(goal_ids)s"
+            goal_params["goal_ids"] = tuple((goal.account, goal.external_id) for goal in goals)
         else:
             goal_where += " AND 0"
         leads = {
@@ -408,10 +391,10 @@ def iter_criteria_export_rows(filters):
     ch = ensure_tables()
     base_where, params = _where(filters, include_criteria=True)
     goal_where, goal_params = _where(filters, include_criteria=True)
-    goals = _active_goals()
+    goals = _active_goals(filters)
     if goals:
-        goal_where += " AND goal_id IN %(goal_ids)s"
-        goal_params["goal_ids"] = tuple(goal.external_id for goal in goals)
+        goal_where += " AND (account, goal_id) IN %(goal_ids)s"
+        goal_params["goal_ids"] = tuple((goal.account, goal.external_id) for goal in goals)
     else:
         goal_where += " AND 0"
     params.update(goal_params)
@@ -483,8 +466,8 @@ def get_options(filters=None):
 
 
 def _option_where(filters, skip, include_criteria=False):
-    clauses = ["date BETWEEN %(date_from)s AND %(date_to)s"]
-    params = {"date_from": filters["date_from"], "date_to": filters["date_to"]}
+    clauses = ["date BETWEEN %(date_from)s AND %(date_to)s", "account IN %(accounts)s"]
+    params = {"date_from": filters["date_from"], "date_to": filters["date_to"], "accounts": selected_accounts(filters.get("account", "all"))}
     mapping = {"campaigns": "campaign_id", "ad_groups": "ad_group_id"}
     if include_criteria:
         mapping["criteria"] = "criterion_id"
@@ -527,9 +510,11 @@ def _dependent_options(filters):
         "AND criterion!='' GROUP BY criterion_id ORDER BY 2", criterion_params,
     )
     bounds = ch.execute(
-        f"SELECT minOrNull(date),maxOrNull(date),maxOrNull(loaded_at) FROM {PERFORMANCE_TABLE}"
+        f"SELECT minOrNull(date),maxOrNull(date),maxOrNull(loaded_at) FROM {PERFORMANCE_TABLE} WHERE account IN %(accounts)s",
+        {"accounts": selected_accounts(filters.get("account", "all"))}
     )[0]
     return {
+        "goals": goal_options(filters),
         "campaigns": [{"id": item[0], "name": item[1]} for item in campaigns],
         "ad_groups": [{"id": item[0], "name": item[1]} for item in ad_groups],
         "criteria": [{"id": item[0], "name": "Автотаргетинг" if item[1] == "---autotargeting" else item[1]} for item in criteria],
@@ -544,7 +529,14 @@ def get_report(page, filters):
     if cached is not None:
         return cached
     ch = ensure_tables()
-    result = {"page": page, "summary": _metrics(ch, filters), "warnings": []}
+    result = {"page": page, "account": filters.get("account", "all"), "goal": selected_goal(filters), "metric": filters.get("metric", "leads"), "summary": _metrics(ch, filters), "warnings": []}
+    available_accounts = {goal.account for goal in _active_goals(filters)}
+    for account in selected_accounts(filters.get("account", "all")):
+        if account not in available_accounts:
+            result["warnings"].append(
+                f"{ACCOUNT_LABELS[account]}: цель «{selected_goal(filters)}» не настроена или недоступна. "
+                "Лиды этого кабинета не включены в показатель; загрузите настройки целей."
+            )
     if page == "criteria":
         result["summary"] = _criteria_metrics(ch, filters, result["summary"])
     if page in {"summary", "weekly"}:

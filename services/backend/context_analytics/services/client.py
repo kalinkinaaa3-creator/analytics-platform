@@ -19,11 +19,13 @@ class DirectClient:
     # 8 попыток может быть мало, если отчёт долго формируется.
     REPORT_MAX_ATTEMPTS = 30
 
-    def __init__(self):
-        self.token = settings.YANDEX_DIRECT_TOKEN.strip()
+    def __init__(self, *, account="iplast"):
+        from seo_analytics.services.accounts import account_setting, validate_account
+        self.account = validate_account(account)
+        self.token = account_setting(account, "DIRECT_TOKEN").strip()
         self.base_url = settings.YANDEX_DIRECT_API_URL.rstrip("/")
         self.timeout = settings.YANDEX_DIRECT_API_TIMEOUT
-        self.client_login = settings.YANDEX_DIRECT_CLIENT_LOGIN.strip()
+        self.client_login = account_setting(account, "DIRECT_CLIENT_LOGIN").strip()
 
         # Время последнего обращения к /reports
         self._last_report_request_at = 0.0

@@ -1,5 +1,6 @@
 from calendar import monthrange
 from datetime import date, timedelta
+from seo_analytics.services.accounts import ACCOUNT_CHOICES, account_setting, history_start, refresh_accounts
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -24,6 +25,8 @@ from context_analytics.services.refresh import (
 )
 from context_analytics.services.warehouse import refresh_warehouse
 from seo_analytics.models import SeoGoal
+from seo_analytics.services.client import MetrikaClient
+from seo_analytics.services.goals import sync_goal_catalog
 from lead_generation.clickhouse import rebuild_mart_safely
 
 
@@ -31,22 +34,29 @@ class Command(BaseCommand):
     help = "Первично загружает доступные данные с 2024 года, затем догружает от MAX(date) с перекрытием."
 
     def add_arguments(self, parser):
+        parser.add_argument("--account", choices=("all", "iplast", "market"), default="all")
         parser.add_argument("--trigger", default="system", choices=("manual", "scheduled", "system"))
         parser.add_argument("--user-id", type=int, default=0)
         parser.add_argument("--days", type=int, default=DEFAULT_INCREMENTAL_DAYS)
 
     def handle(self, *args, **options):
+        accounts = refresh_accounts(options["account"], ContextBackfillCheckpoint, "initial", "DIRECT_TOKEN")
+        for account in accounts:
+            self._handle_account(account, **{key: value for key, value in options.items() if key != "account"})
+
+    def _handle_account(self, account, **options):
         user = get_user_model().objects.filter(pk=options["user_id"]).first() if options["user_id"] else None
-        run = start_run(options["trigger"], user)
+        run = start_run(options["trigger"], user, account=account)
         checkpoint = None
         stats = {}
         try:
+            refresh_accounts(account, ContextBackfillCheckpoint, "initial", "DIRECT_TOKEN")
             cache.delete_pattern("context:metrika:v1:*")
             today = timezone.localdate()
             date_to = today - timedelta(days=1)
-            max_loaded_date = context_warehouse_max_date()
+            max_loaded_date = context_warehouse_max_date(account)
             backfill_completed = ContextRefreshRun.objects.filter(
-                status="success",
+                status="success", account=account,
                 stats__initial_backfill=True,
             ).exists()
             initial_backfill = max_loaded_date is None or not backfill_completed
@@ -54,7 +64,7 @@ class Command(BaseCommand):
             # Начинаем с согласованной даты 2024-01-01, а в будущем не выходим
             # за фактически доступную API границу.
             earliest_available = max(
-                date(2024, 1, 1),
+                history_start(account),
                 date(today.year - 3, today.month, 1),
             )
             if initial_backfill:
@@ -62,21 +72,22 @@ class Command(BaseCommand):
             else:
                 anchor = min(max_loaded_date, date_to)
                 date_from = max(earliest_available, anchor - timedelta(days=max(1, options["days"]) - 1))
-            client = DirectClient()
+            client = DirectClient(account=account)
+            sync_goal_catalog(MetrikaClient(account=account))
             if initial_backfill:
                 configuration = {
                     "goal_ids": list(
-                        SeoGoal.objects.filter(is_available=True)
+                        SeoGoal.objects.filter(account=account, is_available=True)
                         .order_by("external_id")
                         .values_list("external_id", flat=True)
                     ),
                 }
-                checkpoint = ContextBackfillCheckpoint.objects.filter(key="initial").first()
+                checkpoint = ContextBackfillCheckpoint.objects.filter(key="initial" if account == "iplast" else "initial:market").first()
                 if checkpoint is None:
                     _ch, target_tables = create_staged_tables()
                     try:
                         checkpoint = ContextBackfillCheckpoint.objects.create(
-                            key="initial",
+                            key="initial" if account == "iplast" else "initial:market",
                             date_from=date_from,
                             date_to=date_to,
                             tables=target_tables,
@@ -175,7 +186,7 @@ class Command(BaseCommand):
                     }),
                 )
                 stats["initial_backfill"] = False
-            stats.update({"date_from": date_from.isoformat(), "date_to": date_to.isoformat()})
+            stats.update({"account": account, "date_from": date_from.isoformat(), "date_to": date_to.isoformat()})
             cache.delete_pattern("context:report:*")
             cache.delete_pattern("context:filter-options:*")
             finish(run, stats)

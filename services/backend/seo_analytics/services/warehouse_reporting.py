@@ -2,6 +2,8 @@ from collections import defaultdict
 from datetime import date
 
 from seo_analytics.models import SeoGoal
+from seo_analytics.services.accounts import selected_accounts, GOAL_NAMES
+from seo_analytics.services.report_goals import report_goals
 from seo_analytics.services.clickhouse import (
     CONVERSION_TABLE,
     LANDING_TABLE,
@@ -12,8 +14,9 @@ from seo_analytics.services.clickhouse import (
 
 
 def _where(filters, supported):
-    clauses = ["month >= %(date_from)s", "month <= %(date_to)s"]
+    clauses = ["month >= %(date_from)s", "month <= %(date_to)s", "account IN %(accounts)s"]
     params = {
+        "accounts": selected_accounts(filters.get("account", "all")),
         "date_from": date.fromisoformat(filters["date_from"]).replace(day=1),
         "date_to": date.fromisoformat(filters["date_to"]).replace(day=1),
     }
@@ -45,6 +48,7 @@ def _quality():
 
 def _meta(page, filters, loaded_at=None):
     result = {
+        "account": filters.get("account", "all"),
         "page": page, "date_from": filters["date_from"], "date_to": filters["date_to"],
         "last_updated": loaded_at.isoformat() if loaded_at else None,
         "stale": loaded_at is None,
@@ -204,63 +208,64 @@ def _phrases(filters):
 
 def _conversions(page, filters):
     where, params = _where(filters, {"device", "search_engine", "region", "phrase_type"})
-    goals = list(SeoGoal.objects.filter(is_active=True, is_available=True).order_by("position", "id"))
+    goals = report_goals(filters)
+    names = [name for name in GOAL_NAMES if any(goal.name == name for goal in goals)]
+    mapping = {(goal.account, goal.external_id): goal.name for goal in goals}
     metric = "goal_users" if page == "unique-conversions" else "goal_reaches"
     denominator_metric = "users" if page == "unique-conversions" else "visits"
-    denominator = _dicts(f"SELECT sum({denominator_metric}) value FROM {CONVERSION_TABLE} WHERE {where} AND goal_id = 0", params)[0]["value"] or 0
     loaded_at = _dicts(f"SELECT max(loaded_at) loaded_at FROM {CONVERSION_TABLE} WHERE {where}", params)[0]["loaded_at"]
-    rows = _dicts(
-        f"""SELECT goal_id, any(goal_name) goal_name, sum({metric}) value
-             FROM {CONVERSION_TABLE} WHERE {where} AND goal_id != 0
-             GROUP BY goal_id ORDER BY value DESC""", params,
-    )
-    by_goal = {int(row["goal_id"]): int(row["value"] or 0) for row in rows}
-    goal_cards = [{"id": goal.external_id, "name": goal.name, "value": by_goal.get(goal.external_id, 0)} for goal in goals]
-    total = sum(item["value"] for item in goal_cards)
-    dynamics_rows = _dicts(
-        f"""SELECT month, goal_id, any(goal_name) goal_name, sum({metric}) value
-             FROM {CONVERSION_TABLE} WHERE {where} AND goal_id != 0
-             GROUP BY month, goal_id ORDER BY month, goal_id""", params,
-    )
-    grouped = defaultdict(list)
-    for row in dynamics_rows:
-        grouped[int(row["goal_id"])].append({"period": row["month"].isoformat(), "value": int(row["value"] or 0)})
-    periods = sorted({point["period"] for points in grouped.values() for point in points})
-    points_by_goal = {goal_id: {point["period"]: point["value"] for point in points} for goal_id, points in grouped.items()}
     denominator_rows = _dicts(
-        f"""SELECT month, sum({denominator_metric}) value
-             FROM {CONVERSION_TABLE} WHERE {where} AND goal_id = 0
-             GROUP BY month ORDER BY month""", params,
+        f"SELECT month,account,sum({denominator_metric}) value FROM {CONVERSION_TABLE} "
+        f"WHERE {where} AND goal_id=0 GROUP BY month,account ORDER BY month", params,
     )
-    denominator_by_period = {
-        row["month"].isoformat(): int(row["value"] or 0)
-        for row in denominator_rows
-    }
-    dynamics = [{"key": "total", "name": "Итого", "points": [
-        {"period": period, "denominator": denominator_by_period.get(period, 0), **{str(goal.external_id): points_by_goal.get(goal.external_id, {}).get(period, 0) for goal in goals}}
-        for period in periods
-    ]}]
-    demographics = []
-    if page == "unique-conversions":
-        demographic_rows = _dicts(
-            f"""SELECT age_interval, gender, goal_id, sum(goal_users) value
-                 FROM {CONVERSION_TABLE} WHERE {where} AND goal_id != 0
-                 GROUP BY age_interval, gender, goal_id
-                 ORDER BY age_interval, gender, goal_id""",
-            params,
+    points = {}
+    account_totals = defaultdict(int)
+    for row in denominator_rows:
+        period = row["month"].isoformat()
+        point = points.setdefault(period, {"period": period, "denominator": 0, "denominators": {}, **dict.fromkeys(names, 0)})
+        value = int(row["value"] or 0)
+        point["denominator"] += value
+        point["denominators"][row["account"]] = value
+        account_totals[row["account"]] += value
+    values = defaultdict(int)
+    if mapping:
+        goal_params = {**params, "goal_pairs": tuple(mapping)}
+        rows = _dicts(
+            f"SELECT month,account,goal_id,sum({metric}) value FROM {CONVERSION_TABLE} "
+            f"WHERE {where} AND (account,goal_id) IN %(goal_pairs)s GROUP BY month,account,goal_id", goal_params,
         )
-        demographic_map = {}
-        for row in demographic_rows:
+        for row in rows:
+            name = mapping[(row["account"], int(row["goal_id"]))]
+            value = int(row["value"] or 0)
+            values[name] += value
+            period = row["month"].isoformat()
+            point = points.setdefault(period, {"period": period, "denominator": 0, "denominators": {}, **dict.fromkeys(names, 0)})
+            point[name] += value
+    cards = []
+    for name in names:
+        accounts = sorted({goal.account for goal in goals if goal.name == name})
+        denominator = sum(account_totals[account] for account in accounts)
+        cards.append({"id": name, "name": name, "value": values[name],
+                      "denominator": denominator, "accounts": accounts,
+                      "conversion": values[name] * 100 / denominator if denominator else 0})
+    demographics = []
+    if page == "unique-conversions" and mapping:
+        rows = _dicts(
+            f"SELECT age_interval,gender,account,goal_id,sum(goal_users) value FROM {CONVERSION_TABLE} "
+            f"WHERE {where} AND (account,goal_id) IN %(goal_pairs)s GROUP BY age_interval,gender,account,goal_id",
+            {**params, "goal_pairs": tuple(mapping)},
+        )
+        grouped = {}
+        for row in rows:
             key = (row["age_interval"] or "Не определено", row["gender"] or "Не определено")
-            item = demographic_map.setdefault(key, {
-                "dimensions": [{"name": key[0]}, {"name": key[1]}],
-            })
-            item[str(int(row["goal_id"]))] = int(row["value"] or 0)
-        demographics = list(demographic_map.values())
-    return {"cards": {"total": total, "conversion": total * 100 / denominator if denominator else 0,
-                      "denominator": int(denominator), "goals": goal_cards},
-            "charts": {"dynamics": dynamics, "demographics": demographics}, "tables": {},
-            "quality": _quality(), "meta": _meta(page, filters, loaded_at)}
+            item = grouped.setdefault(key, {"dimensions": [{"name": key[0]}, {"name": key[1]}]})
+            name = mapping[(row["account"], int(row["goal_id"]))]
+            item[name] = item.get(name, 0) + int(row["value"] or 0)
+        demographics = list(grouped.values())
+    return {"cards": {"denominator": sum(account_totals.values()), "goals": cards},
+            "charts": {"dynamics": [{"key": "total", "name": "Итого", "points": [points[key] for key in sorted(points)]}],
+                       "demographics": demographics},
+            "tables": {}, "quality": _quality(), "meta": _meta(page, filters, loaded_at)}
 
 
 def _landings(filters):

@@ -9,15 +9,17 @@ import "../spinner.css";
 import "../seoAnalytics/seo_analytics.css";
 import "./context_analytics.css";
 
+import { AnalyticsAccountSelect, AnalyticsScopeNote } from "../seoAnalytics/AnalyticsAccountSelect";
+
 const COLORS = ["#536f50", "#d8bd86", "#89939c", "#9a625d", "#7d6a92", "#3f8a88", "#a5a99f"];
 const METRIC_COLORS = { clicks: "#cb922d", leads: "#587453", cost: "#668a98", cpl: "#9a625d", cr: "#7d6a92" };
-const PAGES = [["summary", "Сводно", "Сводные данные", "▤"], ["weekly", "Динамика", "Понедельная динамика", "↝"], ["lead_structure", "Структура лидов", "Структура лидов", "◉"], ["conversions", "Конверсии", "Конверсии по кампаниям", "◎"], ["criteria", "Ключевые слова", "Детализация по ключевым словам", "⌕"], ["demography", "Пол и возраст", "Детализация по полу и возрасту", "♙"], ["devices", "Устройства", "Детализация по устройствам", "◇"], ["calltouch", "Calltouch", "Данные Calltouch", "☎︎"]];
+const PAGES = [["summary", "Сводно", "Сводные данные", "▤"], ["weekly", "Динамика", "Понедельная динамика", "↝"], ["conversions", "Конверсии", "Конверсии по кампаниям", "◎"], ["criteria", "Ключевые слова", "Детализация по ключевым словам", "⌕"], ["demography", "Пол и возраст", "Детализация по полу и возрасту", "♙"], ["devices", "Устройства", "Детализация по устройствам", "◇"], ["calltouch", "Calltouch", "Данные Calltouch", "☎︎"]];
 const today = new Date();
 const iso = (value) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-const defaults = () => ({ date_from: `${today.getFullYear()}-01-01`, date_to: iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)), campaigns: [], campaign_types: [], ad_groups: [], criteria: [], day_types: ["workdays", "weekends"] });
-const GROUP_FILTER_PAGES = new Set(["summary", "weekly", "lead_structure", "conversions", "criteria", "demography", "devices"]);
+const defaults = () => ({ account: "all", goal: "", metric: "leads", date_from: `${today.getFullYear()}-01-01`, date_to: iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)), campaigns: [], campaign_types: [], ad_groups: [], criteria: [], day_types: ["workdays", "weekends"] });
+const GROUP_FILTER_PAGES = new Set(["summary", "weekly", "conversions", "criteria", "demography", "devices"]);
 let summaryTablePopupOpen = false;
-let leadStructureSelectedGoals = [];
+
 const number = (value, digits = 0) => value === null || value === undefined ? "—" : new Intl.NumberFormat("ru-RU", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Number(value));
 const money = (value) => value === null || value === undefined ? "—" : `${number(value, 2)} ₽`;
 const wholeMoney = (value) => value === null || value === undefined ? "—" : `${number(value)} ₽`;
@@ -55,7 +57,7 @@ function toggleSeries(setHidden, name) { setHidden((old) => { const next = new S
 function InteractiveLegend({ hidden, setHidden, payload, preserveOrder = false }) { return <Legend payload={payload} itemSorter={preserveOrder ? () => 0 : undefined} wrapperStyle={{ cursor: "pointer" }} formatter={(value) => <span className={hidden.has(value) ? "context-legend-hidden" : ""}>{value}</span>} onClick={({ value }) => toggleSeries(setHidden, value)} />; }
 
 function Cards({ summary = {} }) {
-  const cards = [["Показы", "impressions"], ["Клики", "clicks"], ["Вернувшиеся", "returning_users"], ["Расход", "cost"], ["Лиды", "leads"], ["CTR", "ctr"], ["CPC", "cpc"], ["CR", "cr"], ["CPL", "cpl"]];
+  const cards = [["Показы", "impressions"], ["Клики", "clicks"], ["Расход", "cost"], ["Лиды", "leads"], ["CTR", "ctr"], ["CPC", "cpc"], ["CR", "cr"], ["CPL", "cpl"]];
   const help = { returning_users: "Все посетители - Новые посетители по данным Яндекс Метрики.", ctr: "Клики / Показы × 100%", cpc: "Расход / Клики", cr: "Лиды по выбранным целям / Клики × 100%", cpl: "Расход / Лиды по выбранным целям" };
   return <section className="context-kpis">{cards.map(([label, key]) => <article key={key} className={help[key] ? "context-card--has-help" : ""}><span title={help[key] ? undefined : label}>{label}{help[key] && <i className="context-help" tabIndex={0}>i<b role="tooltip">{help[key]}</b></i>}</span><strong className={key === "cost" ? "context-card-value--fit" : ""} style={key === "cost" ? { fontSize: `${cardMoneySize(summary[key])}px` } : undefined} title={key === "cost" ? wholeMoney(summary[key]) : ""}>{key === "cost" ? wholeMoney(summary[key]) : formatted(key, summary[key])}</strong></article>)}</section>;
 }
@@ -263,11 +265,6 @@ function goalData(report) {
   }));
 }
 
-function GoalCards({ goals }) {
-  const total = goals.reduce((sum, goal) => sum + goal.leads, 0);
-  return <section className="context-goal-cards"><article><span title="Все лиды">Все лиды</span><strong>{number(total)}</strong></article>{goals.map((goal) => <article key={goal.id} style={{ "--context-color": goal.color }}><span title={goal.name}>{goal.name}</span><strong>{number(goal.leads)}</strong></article>)}</section>;
-}
-
 function hierarchy(report, goals) {
   const campaigns = new Map();
   for (const row of report.campaign_groups || []) {
@@ -283,70 +280,24 @@ function hierarchy(report, goals) {
   return [...campaigns.values()].map((campaign) => ({ ...campaign, cr: campaign.clicks ? campaign.leads * 100 / campaign.clicks : null, cpl: campaign.leads ? campaign.cost / campaign.leads : null }));
 }
 
-function GoalMatrixTooltip({ state, goals }) {
-  const tooltipRef = useRef(null);
-  const [position, setPosition] = useState({ left: state?.x || 0, top: state?.y || 0 });
-  useLayoutEffect(() => {
-    if (!state || !tooltipRef.current) return;
-    const box = tooltipRef.current.getBoundingClientRect();
-    const gap = 14;
-    const padding = 10;
-    const preferredLeft = state.x + gap + box.width <= window.innerWidth - padding
-      ? state.x + gap
-      : state.x - gap - box.width;
-    const preferredTop = state.y + gap + box.height <= window.innerHeight - padding
-      ? state.y + gap
-      : state.y - gap - box.height;
-    setPosition({
-      left: Math.max(padding, Math.min(preferredLeft, window.innerWidth - box.width - padding)),
-      top: Math.max(padding, Math.min(preferredTop, window.innerHeight - box.height - padding)),
-    });
-  }, [state]);
-  if (!state) return null;
-  const values = goals.map((goal, index) => ({ ...goal, value: Number(state.row.goals?.[String(goal.id)] || 0), sourceIndex: index }))
-    .sort((left, right) => right.value - left.value || left.sourceIndex - right.sourceIndex);
-  const total = values.reduce((sum, goal) => sum + goal.value, 0);
-  return createPortal(<aside ref={tooltipRef} className="context-goal-row-tooltip" style={position}><strong title={state.name}>{state.name}</strong><div>{values.map((goal) => <span key={goal.id}><i style={{ background: goal.color }} /><em title={goal.name}>{goal.name}</em><b>{number(goal.value)}</b><small>{percent(total ? goal.value * 100 / total : 0)}</small></span>)}</div><footer><em>Все цели</em><b>{number(total)}</b><small>{percent(total ? 100 : 0)}</small></footer></aside>, document.body);
-}
-
-function LeadHierarchyTable({ report, goals, matrix = false }) {
-  const [sort, setSort] = useState({ key: "leads", direction: "desc" });
-  const [expanded, setExpanded] = useState(() => new Set());
-  const [rowTooltip, setRowTooltip] = useState(null);
-  const [selectedGoalNames, setSelectedGoalNamesState] = useState(() => matrix ? [] : leadStructureSelectedGoals);
-  const setSelectedGoalNames = (value) => { leadStructureSelectedGoals = value; setSelectedGoalNamesState(value); };
-  useEffect(() => {
-    if (matrix) return undefined;
-    const clearGoalFilter = () => setSelectedGoalNames([]);
-    window.addEventListener("context:clear-filters", clearGoalFilter);
-    return () => window.removeEventListener("context:clear-filters", clearGoalFilter);
-  }, [matrix]);
-  const activeGoals = matrix || !selectedGoalNames.length ? goals : goals.filter((goal) => selectedGoalNames.includes(goal.name));
-  const campaigns = hierarchy(report, activeGoals);
-  const total = { clicks: 0, cost: 0, leads: 0, goals: Object.fromEntries(activeGoals.map((goal) => [String(goal.id), 0])) };
-  campaigns.forEach((campaign) => { total.clicks += campaign.clicks; total.cost += campaign.cost; total.leads += campaign.leads; activeGoals.forEach((goal) => { total.goals[String(goal.id)] += campaign.goals[String(goal.id)]; }); });
-  total.cr = total.clicks ? total.leads * 100 / total.clicks : null; total.cpl = total.leads ? total.cost / total.leads : null;
-  if (!campaigns.length) return <Empty />;
-  const getValue = (row, key) => key.startsWith("goal:") ? row.goals[String(key.slice(5))] : row[key];
-  const sortedCampaigns = sortRows(campaigns, sort, getValue).map((campaign) => ({ ...campaign, groups: sortRows(campaign.groups, sort, getValue) }));
-  const allOpen = sortedCampaigns.length > 0 && sortedCampaigns.every((campaign) => expanded.has(String(campaign.campaign_id)));
-  const toggleAll = () => setExpanded(allOpen ? new Set() : new Set(sortedCampaigns.map((campaign) => String(campaign.campaign_id))));
-  const toggle = (key) => setExpanded((old) => { const next = new Set(old); if (next.has(key)) next.delete(key); else next.add(key); return next; });
-  const showRowTooltip = (event, row, name) => { if (!matrix) return; setRowTooltip({ row, name, x: event.clientX, y: event.clientY }); };
-  const values = (row) => matrix ? <>{goals.map((goal) => { const value = Number(row.goals[String(goal.id)] || 0); const share = row.leads ? Math.min(100, value * 100 / Number(row.leads)) : 0; return <td key={goal.id} className="context-goal-share-cell" style={{ "--goal-share": `${share}%`, "--goal-share-color": `${goal.color}33` }}>{number(value)}</td>; })}<td className="context-total-column">{number(row.leads)}</td></> : <><td>{number(row.leads)}</td><td>{percent(row.cr)}</td><td>{money(row.cpl)}</td></>;
-  return <article className={`seo-panel context-lead-table ${matrix ? "context-lead-table--matrix" : ""}`}>{!matrix && <header className="context-lead-table__header"><h3>Лиды по кампаниям</h3><div className="context-goal-filter"><DashboardMultiSelect label="Цели" options={goals.map((goal) => goal.name)} selected={selectedGoalNames} onApply={setSelectedGoalNames} /></div></header>}<div><table><thead><tr><SortHeader label="Кампания" sortKey="campaign_name" sort={sort} setSort={setSort} master={<TreeToggle all open={allOpen} onClick={toggleAll} />} /><PlainHeader label="Группа объявлений" />{matrix ? <>{goals.map((goal) => <NumericSortHeader key={goal.id} label={goal.name} sortKey={`goal:${goal.id}`} sort={sort} setSort={setSort} marker={<span className="context-goal-marker" style={{ background: goal.color }} />} />)}<NumericSortHeader label="Все лиды" sortKey="leads" sort={sort} setSort={setSort} className="context-total-column" /></> : <><NumericSortHeader label="Лиды" sortKey="leads" sort={sort} setSort={setSort} /><NumericSortHeader label="CR" sortKey="cr" sort={sort} setSort={setSort} /><NumericSortHeader label="CPL" sortKey="cpl" sort={sort} setSort={setSort} /></>}</tr></thead><tbody>{sortedCampaigns.map((campaign) => { const key = String(campaign.campaign_id); return <Fragment key={key}><tr className="context-campaign-row" onMouseEnter={(event) => showRowTooltip(event, campaign, campaign.campaign_name)} onMouseMove={(event) => showRowTooltip(event, campaign, campaign.campaign_name)} onMouseLeave={() => setRowTooltip(null)}><td><TreeToggle open={expanded.has(key)} onClick={() => toggle(key)} /><span title={matrix ? undefined : campaign.campaign_name}>{campaign.campaign_name}</span></td><td />{values(campaign)}</tr>{expanded.has(key) && campaign.groups.map((group) => <tr key={`${group.campaign_id}-${group.ad_group_id}`} className="context-group-row" onMouseEnter={(event) => showRowTooltip(event, group, group.ad_group_name || `Группа ${group.ad_group_id}`)} onMouseMove={(event) => showRowTooltip(event, group, group.ad_group_name || `Группа ${group.ad_group_id}`)} onMouseLeave={() => setRowTooltip(null)}><td><span className="context-repeated-campaign" title={campaign.campaign_name}>{campaign.campaign_name}</span></td><td><span title={matrix ? undefined : group.ad_group_name}>{group.ad_group_name || `Группа ${group.ad_group_id}`}</span></td>{values(group)}</tr>)}</Fragment>; })}<tr className="context-grand-total"><td>Итого</td><td />{values(total)}</tr></tbody></table></div><GoalMatrixTooltip state={matrix ? rowTooltip : null} goals={goals} /></article>;
-}
-
-function LeadStructure({ report }) {
-  const goals = goalData(report); const sortedGoals = [...goals].sort((left, right) => Number(right.leads || 0) - Number(left.leads || 0)); const [hidden, setHidden] = useState(() => new Set()); const visible = sortedGoals.filter((goal) => !hidden.has(goal.name)); const total = visible.reduce((sum, goal) => sum + goal.leads, 0);
-  if (!goals.length) return <Empty />;
-  return <><GoalCards goals={goals} /><section className="context-lead-structure"><LeadHierarchyTable report={report} goals={goals} /><article className="seo-panel context-donut"><header><h3>Типы лидов</h3></header><div className="context-donut-content"><div className="context-chart"><SafeChartContainer><PieChart>{visible.length ? <Pie data={visible} dataKey="leads" nameKey="name" innerRadius={0} outerRadius="76%">{visible.map((goal) => <Cell key={goal.id} fill={goal.color} />)}</Pie> : null}<Tooltip content={<ChartTooltip percentage />} /></PieChart></SafeChartContainer></div><div className="context-donut-legend">{sortedGoals.map((goal) => { const share = total && !hidden.has(goal.name) ? goal.leads * 100 / total : 0; return <button type="button" className={hidden.has(goal.name) ? "is-hidden" : ""} key={goal.id} onClick={() => toggleSeries(setHidden, goal.name)}><i style={{ background: goal.color }} /><span title={goal.name}>{goal.name}</span><div className="context-region-track"><i style={{ width: `${share}%`, background: goal.color }} /></div><b>{number(goal.leads)}</b><em>{percent(share)}</em></button>; })}</div></div></article></section></>;
-}
-
-function Conversions({ report }) {
+function Conversions({ report, metric = "leads" }) {
   const goals = goalData(report);
-  if (!goals.length) return <Empty />;
-  return <><GoalCards goals={goals} /><LeadHierarchyTable report={report} goals={goals} matrix /></>;
+  const [expanded, setExpanded] = useState(() => new Set());
+  const [sort, setSort] = useState({ key: "campaign_name", direction: "asc" });
+  const label = { leads: "Лиды", cr: "Конверсия, % (CR)", cpl: "Стоимость лида (CPL)" }[metric];
+  const campaigns = sortRows(hierarchy(report, goals), sort).map((row) => ({ ...row, groups: sortRows(row.groups, sort) }));
+  const total = report.summary || {};
+  const toggle = (id) => setExpanded((old) => { const next = new Set(old); next.has(id) ? next.delete(id) : next.add(id); return next; });
+  const allOpen = campaigns.length > 0 && campaigns.every((row) => expanded.has(row.campaign_id));
+  return <><section className="context-kpis"><article><span>{report.goal} · {label}</span><strong>{formatted(metric, total[metric])}</strong></article></section>
+    {!campaigns.length ? <Empty /> : <article className="seo-panel context-lead-table"><div><table><thead><tr>
+      <SortHeader label="Кампания" sortKey="campaign_name" sort={sort} setSort={setSort} master={<TreeToggle all open={allOpen} onClick={() => setExpanded(allOpen ? new Set() : new Set(campaigns.map((row) => row.campaign_id)))} />} />
+      <PlainHeader label="Группа объявлений" /><NumericSortHeader label={label} sortKey={metric} sort={sort} setSort={setSort} />
+    </tr></thead><tbody>{campaigns.map((campaign) => <Fragment key={campaign.campaign_id}>
+      <tr className="context-campaign-row"><td><TreeToggle open={expanded.has(campaign.campaign_id)} onClick={() => toggle(campaign.campaign_id)} />{campaign.campaign_name}</td><td /><td>{formatted(metric, campaign[metric])}</td></tr>
+      {expanded.has(campaign.campaign_id) && campaign.groups.map((group) => <tr key={group.ad_group_id} className="context-group-row"><td>{campaign.campaign_name}</td><td>{group.ad_group_name}</td><td>{formatted(metric, group[metric])}</td></tr>)}
+    </Fragment>)}<tr className="context-grand-total"><td>Итого</td><td /><td>{formatted(metric, total[metric])}</td></tr></tbody></table></div></article>}
+  </>;
 }
 
 const DEVICE_NAMES = { DESKTOP: "ПК", MOBILE: "Смартфоны", TABLET: "Планшеты", UNKNOWN: "Не определено" };
@@ -405,7 +356,7 @@ export function ContextAnalyticsDashboard({ dashboard }) {
   useEffect(() => { const close = (event) => { if (menuRef.current && !menuRef.current.contains(event.target)) setMenuOpen(false); if (settingsRef.current && !settingsRef.current.contains(event.target)) setSettingsOpen(false); }; document.addEventListener("pointerdown", close); return () => document.removeEventListener("pointerdown", close); }, []);
   useEffect(() => { const receive = (event) => { const message = event.detail || {}; if (message.dashboard !== "ContextAnalytics") return; setRunning(message.status === "running"); if (message.status === "failed") setError(message.error || "Обновление завершилось с ошибкой."); else if (message.status !== "running") { setVersion((value) => value + 1); loadOptions(); } }; window.addEventListener("dashboard:updated", receive); return () => window.removeEventListener("dashboard:updated", receive); }, [loadOptions]);
   useEffect(() => { if (!running) return undefined; const timer = setInterval(async () => { try { const state = await getContextRefreshState(); if (!state.running) { setRunning(false); if (state.status === "failed") setError(state.error || "Обновление завершилось с ошибкой."); else { setVersion((value) => value + 1); await loadOptions(); } } } catch { /* retry */ } }, 5000); return () => clearInterval(timer); }, [running, loadOptions]);
-  const activeFilters = { ...filters, ad_groups: GROUP_FILTER_PAGES.has(page) ? filters.ad_groups : [], criteria: page === "criteria" ? filters.criteria : [] };
+  const activeFilters = { ...filters, goal: filters.goal || options.options?.goals?.[0]?.id || "", ad_groups: GROUP_FILTER_PAGES.has(page) ? filters.ad_groups : [], criteria: page === "criteria" ? filters.criteria : [] };
   const filtersKey = JSON.stringify(activeFilters);
   useEffect(() => { if (["home", "calltouch"].includes(page)) return undefined; let active = true; const timer = setTimeout(() => { getContextOptions(JSON.parse(filtersKey)).then((payload) => active && setOptions(payload)).catch((requestError) => active && setError(errorText(requestError, "Не удалось обновить зависимые фильтры."))); }, 120); return () => { active = false; clearTimeout(timer); }; }, [page, filtersKey, version]);
   useEffect(() => { if (["home", "calltouch"].includes(page)) return undefined; let active = true; const timer = setTimeout(() => { const popupLoading = page === "summary" && summaryTablePopupOpen; if (popupLoading) window.dispatchEvent(new CustomEvent("context:summary-popup-loading", { detail: true })); else setLoading(true); setError(""); getContextReport(page, JSON.parse(filtersKey)).then((data) => active && setReport(data)).catch((requestError) => active && setError(errorText(requestError, "Не удалось загрузить отчёт."))).finally(() => { if (active) { setLoading(false); if (popupLoading) window.dispatchEvent(new CustomEvent("context:summary-popup-loading", { detail: false })); } }); }, 0); return () => { active = false; clearTimeout(timer); }; }, [page, filtersKey, version]);
@@ -421,8 +372,7 @@ export function ContextAnalyticsDashboard({ dashboard }) {
       return;
     }
     summaryTablePopupOpen = false;
-    leadStructureSelectedGoals = [];
-    setFilters(defaults());
+    setFilters({ ...defaults(), account: filters.account, goal: filters.goal });
     setPage(next);
     setMenuOpen(false);
     setReport(null);
@@ -436,5 +386,5 @@ export function ContextAnalyticsDashboard({ dashboard }) {
   const toast = error ? <Toast message={error} type="error" close={closeError} /> : <Toast message={notice} type="success" close={closeNotice} />;
   const lastUpdated = report?.meta?.last_updated ? new Date(report.meta.last_updated).toLocaleString("ru-RU", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
   if (page === "home") return <main className="seo-dashboard seo-dashboard--home context-dashboard"><section ref={settingsRef} className={`seo-home-settings ${settingsOpen ? "is-open" : ""}`}><button type="button" className="seo-home-settings-toggle" onClick={() => setSettingsOpen((value) => !value)}>⋯</button><div className="seo-action-buttons"><button type="button" disabled={!canEdit || uploading} onClick={async () => { try { save(await downloadContextGoals(), "analytics_goals.xlsx"); } catch (requestError) { setError(errorText(requestError, "Не удалось скачать шаблон.")); } }}>Шаблон целей</button><button type="button" disabled={!canEdit || uploading} onClick={() => uploadRef.current?.click()}>{uploading ? "Загрузка…" : "Загрузить цели"}</button><input ref={uploadRef} hidden type="file" accept=".xlsx" onChange={upload} /></div></section>{toast}<section className="seo-home"><div className="seo-tiles">{PAGES.map(([key, short, title, icon]) => <button type="button" key={key} title={title} className={key === "calltouch" ? "is-planned" : ""} onClick={() => navigate(key)}><span className="seo-page-icon">{icon}</span><span><strong>{short}</strong></span><i>→</i>{key === "calltouch" && <em>Скоро</em>}</button>)}</div></section></main>;
-  return <main className={`seo-dashboard context-dashboard context-dashboard--${page}`}><section ref={menuRef} className={`seo-menu ${menuOpen ? "is-open" : ""}`}><div className="seo-menu-controls"><button type="button" className="seo-menu-arrow" onClick={() => movePage(-1)} title="Предыдущая вкладка" aria-label="Предыдущая вкладка">‹</button><button type="button" className="seo-menu-toggle" onClick={() => setMenuOpen((value) => !value)}>⋯</button><button type="button" className="seo-menu-arrow" onClick={() => movePage(1)} title="Следующая вкладка" aria-label="Следующая вкладка">›</button></div><nav><button type="button" onClick={() => navigate("home")}>Обзор</button>{PAGES.map(([key, short, title]) => <button type="button" key={key} title={title} className={page === key ? "is-active" : ""} onClick={() => navigate(key)}>{short}{key === "calltouch" && <em>Скоро</em>}</button>)}</nav></section>{toast}{page === "calltouch" ? <section className="seo-planned-empty" /> : <><section className="seo-page-heading"><h2>{PAGES.find(([key]) => key === page)?.[2]}</h2></section><section className="seo-filters"><div className="seo-toolbar"><button type="button" disabled={exporting} onClick={doExport}>{exporting ? "Экспорт…" : "Экспорт"}</button><button type="button" disabled={running} title={`Данные актуальны на: ${lastUpdated}`} onClick={refresh}>{running ? "Обновление…" : "Обновить"}</button><button type="button" onClick={() => setFilters(defaults())}>Очистить</button></div><div className="seo-filter-grid"><DashboardMultiSelect label="Название кампании" options={campaignOptions.map((item) => item.label)} selected={selectedCampaignNames} onApply={(names) => setFilters((old) => ({ ...old, campaigns: campaignOptions.filter((item) => names.includes(item.label)).map((item) => item.value) }))} /><DashboardMultiSelect label="Тип кампании" options={options.options?.campaign_types || []} selected={filters.campaign_types} onApply={(value) => setFilters((old) => ({ ...old, campaign_types: value }))} />{GROUP_FILTER_PAGES.has(page) && <DashboardMultiSelect label="Группа объявлений" options={groupOptions.map((item) => item.label)} selected={selectedGroupNames} onApply={(names) => setFilters((old) => ({ ...old, ad_groups: groupOptions.filter((item) => names.includes(item.label)).map((item) => item.value) }))} />}{page === "criteria" && <DashboardMultiSelect label="Ключевая фраза" options={criterionOptions.map((item) => item.label)} selected={selectedCriterionNames} onApply={(names) => setFilters((old) => ({ ...old, criteria: criterionOptions.filter((item) => names.includes(item.label)).map((item) => item.value) }))} />}<DayTypeToggle value={filters.day_types} onChange={(value) => setFilters((old) => ({ ...old, day_types: value }))} /><DateRangePicker start={filters.date_from} end={filters.date_to} resetRange={{ start: defaults().date_from, end: defaults().date_to }} onChange={({ start, end }) => setFilters((old) => ({ ...old, date_from: start, date_to: end }))} /></div></section>{loading ? <LoadingBlock /> : report && <>{!["lead_structure", "conversions"].includes(page) && <Cards summary={report.summary} />}{page === "summary" && <Summary report={report} openDays={openDays} />}{page === "weekly" && <WeeklyPage report={report} openDays={openDays} />}{page === "lead_structure" && <LeadStructure report={report} />}{page === "conversions" && <Conversions report={report} />}{page === "criteria" && <SimpleTable page={page} report={report} />}{page === "devices" && <Devices rows={report.rows} />}{page === "demography" && <Demography rows={report.rows} />}</>}</>}<DayModal state={dayModal} close={closeModal} /></main>;
+  return <main className={`seo-dashboard context-dashboard context-dashboard--${page}`}><section ref={menuRef} className={`seo-menu ${menuOpen ? "is-open" : ""}`}><div className="seo-menu-controls"><button type="button" className="seo-menu-arrow" onClick={() => movePage(-1)} title="Предыдущая вкладка" aria-label="Предыдущая вкладка">‹</button><button type="button" className="seo-menu-toggle" onClick={() => setMenuOpen((value) => !value)}>⋯</button><button type="button" className="seo-menu-arrow" onClick={() => movePage(1)} title="Следующая вкладка" aria-label="Следующая вкладка">›</button></div><nav><button type="button" onClick={() => navigate("home")}>Обзор</button>{PAGES.map(([key, short, title]) => <button type="button" key={key} title={title} className={page === key ? "is-active" : ""} onClick={() => navigate(key)}>{short}{key === "calltouch" && <em>Скоро</em>}</button>)}</nav></section>{toast}{page === "calltouch" ? <section className="seo-planned-empty" /> : <><section className="seo-page-heading"><h2>{PAGES.find(([key]) => key === page)?.[2]}</h2></section><section className="seo-filters"><div className="seo-toolbar"><button type="button" disabled={exporting} onClick={doExport}>{exporting ? "Экспорт…" : "Экспорт"}</button><button type="button" disabled={running} title={`Данные актуальны на: ${lastUpdated}`} onClick={refresh}>{running ? "Обновление…" : "Обновить"}</button><button type="button" onClick={() => setFilters(defaults())}>Очистить</button></div><div className="seo-filter-grid"><AnalyticsAccountSelect value={filters.account} onChange={(account) => { setReport(null); setFilters((old) => ({ ...old, account, goal: "", campaigns: [], campaign_types: [], ad_groups: [], criteria: [] })); }} /><label className="analytics-select"><span>Цель</span><select aria-label="Цель" value={filters.goal || options.options?.goals?.[0]?.id || ""} onChange={(event) => setFilters((old) => ({ ...old, goal: event.target.value }))}>{!(options.options?.goals || []).length && <option value="">Загрузите цели кабинета</option>}{(options.options?.goals || []).map((goal) => <option key={goal.id} value={goal.id}>{goal.name}</option>)}</select></label>{page === "conversions" && <label className="analytics-select"><span>Показатель</span><select aria-label="Показатель" value={filters.metric} onChange={(event) => setFilters((old) => ({ ...old, metric: event.target.value }))}><option value="leads">Лиды</option><option value="cr">Конверсия, % (CR)</option><option value="cpl">Стоимость лида (CPL)</option></select></label>}<DashboardMultiSelect label="Название кампании" options={campaignOptions.map((item) => item.label)} selected={selectedCampaignNames} onApply={(names) => setFilters((old) => ({ ...old, campaigns: campaignOptions.filter((item) => names.includes(item.label)).map((item) => item.value) }))} /><DashboardMultiSelect label="Тип кампании" options={options.options?.campaign_types || []} selected={filters.campaign_types} onApply={(value) => setFilters((old) => ({ ...old, campaign_types: value }))} />{GROUP_FILTER_PAGES.has(page) && <DashboardMultiSelect label="Группа объявлений" options={groupOptions.map((item) => item.label)} selected={selectedGroupNames} onApply={(names) => setFilters((old) => ({ ...old, ad_groups: groupOptions.filter((item) => names.includes(item.label)).map((item) => item.value) }))} />}{page === "criteria" && <DashboardMultiSelect label="Ключевая фраза" options={criterionOptions.map((item) => item.label)} selected={selectedCriterionNames} onApply={(names) => setFilters((old) => ({ ...old, criteria: criterionOptions.filter((item) => names.includes(item.label)).map((item) => item.value) }))} />}<DayTypeToggle value={filters.day_types} onChange={(value) => setFilters((old) => ({ ...old, day_types: value }))} /><DateRangePicker start={filters.date_from} end={filters.date_to} resetRange={{ start: defaults().date_from, end: defaults().date_to }} onChange={({ start, end }) => setFilters((old) => ({ ...old, date_from: start, date_to: end }))} /></div></section><AnalyticsScopeNote account={filters.account} />{(report?.warnings || []).map((warning) => <p className="analytics-scope-note" role="status" key={warning}>{warning}</p>)}{loading ? <LoadingBlock /> : report && <>{page !== "conversions" && <Cards summary={report.summary} />}{page === "summary" && <Summary report={report} openDays={openDays} />}{page === "weekly" && <WeeklyPage report={report} openDays={openDays} />}{page === "conversions" && <Conversions report={report} metric={filters.metric} />}{page === "criteria" && <SimpleTable page={page} report={report} />}{page === "devices" && <Devices rows={report.rows} />}{page === "demography" && <Demography rows={report.rows} />}</>}</>}<DayModal state={dayModal} close={closeModal} /></main>;
 }

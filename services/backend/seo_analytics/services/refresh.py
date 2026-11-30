@@ -63,7 +63,7 @@ def heartbeat_run(run, stats=None):
     cache.touch(LOCK_KEY, settings.SEO_REFRESH_LOCK_TIMEOUT)
 
 
-def start_run(*, trigger, user=None):
+def start_run(*, trigger, user=None, account="iplast"):
     recover_stale_runs()
     cache.delete(LAUNCH_LOCK_KEY)
     if not cache.add(LOCK_KEY, "running", timeout=settings.SEO_REFRESH_LOCK_TIMEOUT):
@@ -74,7 +74,7 @@ def start_run(*, trigger, user=None):
                 raise SeoRefreshAlreadyRunning("Обновление SEO-аналитики уже выполняется.")
             run = SeoRefreshRun.objects.create(
                 status=SeoRefreshRun.Status.RUNNING,
-                trigger=trigger,
+                trigger=trigger, account=account,
                 started_by=user,
                 heartbeat_at=timezone.now(),
             )

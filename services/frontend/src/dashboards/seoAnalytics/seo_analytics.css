@@ -2865,3 +2865,9 @@
 .seo-dashboard:not(.context-dashboard):has(> .seo-unique-grid) > .seo-filters, .seo-dashboard:not(.context-dashboard):has(> .seo-unique-grid) > .seo-unique-kpis {
   margin-right:23px;
 }
+
+.analytics-select { display: flex; flex-direction: column; gap: 5px; min-width: 180px; font-size: 12px; color: #52604f; }
+.analytics-select select { min-height: 38px; padding: 8px 12px; border: 1px solid #d8dfd5; border-radius: 8px; background: #fff; color: #263623; font: inherit; font-size: 13px; }
+.analytics-select select:focus-visible { outline: 2px solid #536f50; outline-offset: 2px; }
+.analytics-scope-note { color: #687265; font-size: 12px; margin: 0 0 12px; line-height: 1.5; }
+.analytics-scope-note:empty { display: none; }

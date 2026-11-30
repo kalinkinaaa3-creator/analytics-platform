@@ -92,8 +92,9 @@ def _metrika_dimension(row, index, *, prefer_id=False):
     return str((item or {}).get("name") or (item or {}).get("id") or "Не определено")
 
 
-def _visitor_rows(date_from, date_to, loaded_at, progress=None):
+def _visitor_rows(date_from, date_to, loaded_at, progress=None, account="iplast"):
     payload = ContextMetrikaClient(
+        account=account,
         progress=(lambda report_key, _status: progress(report_key)) if progress else None
     ).table_all(
         report_key="context.visitors",
@@ -102,12 +103,15 @@ def _visitor_rows(date_from, date_to, loaded_at, progress=None):
         metrics=["ym:s:users", "ym:s:newUsers"],
         attribution="cross_device_last_significant",
     )
+    owned_campaigns = set(ContextCampaign.objects.filter(account=account).values_list("external_id", flat=True))
     rows = []
     for row in payload.get("data") or []:
         campaign = _metrika_dimension(row, 1, prefer_id=True)
         try:
             campaign_id = int(campaign)
         except (TypeError, ValueError):
+            continue
+        if campaign_id not in owned_campaigns:
             continue
         metrics = list(row.get("metrics") or []) + [0, 0]
         rows.append((_date_value(_metrika_dimension(row, 0)), campaign_id,
@@ -118,19 +122,20 @@ def _visitor_rows(date_from, date_to, loaded_at, progress=None):
 
 def refresh_warehouse(direct, date_from, date_to, *, staged_target=None, sync_campaigns=True, progress=None):
     loaded_at = timezone.localtime()
+    account = getattr(direct, "account", "iplast")
     campaigns = direct.campaigns() if sync_campaigns else []
     received = []
     for item in campaigns:
         external_id = int(item["Id"])
         received.append(external_id)
         ContextCampaign.objects.update_or_create(external_id=external_id, defaults={
-            "name": item.get("Name") or str(external_id), "campaign_type": item.get("Type") or "",
+            "account": account, "name": item.get("Name") or str(external_id), "campaign_type": item.get("Type") or "",
             "status": item.get("Status") or "", "state": item.get("State") or "",
             "start_date": item.get("StartDate") or None, "is_available": True,
             "source_updated_at": loaded_at,
         })
     if sync_campaigns:
-        ContextCampaign.objects.exclude(external_id__in=received).update(is_available=False)
+        ContextCampaign.objects.filter(account=account).exclude(external_id__in=received).update(is_available=False)
     if progress:
         progress("campaigns")
 
@@ -161,7 +166,7 @@ def refresh_warehouse(direct, date_from, date_to, *, staged_target=None, sync_ca
     if progress:
         progress("criteria")
 
-    goals = list(SeoGoal.objects.filter(is_available=True).order_by("position", "id"))
+    goals = list(SeoGoal.objects.filter(account=account, is_available=True).order_by("position", "id"))
     goal_rows, criteria_goal_rows = [], []
     for batch in _goal_batches(goals):
         ids = [goal.external_id for goal in batch]
@@ -188,7 +193,7 @@ def refresh_warehouse(direct, date_from, date_to, *, staged_target=None, sync_ca
                                                goal_id, names[goal_id], value, loaded_at))
         if progress:
             progress("criteria_goals")
-    visitor_rows = _visitor_rows(date_from, date_to, loaded_at, progress=progress)
+    visitor_rows = _visitor_rows(date_from, date_to, loaded_at, progress=progress, account=account)
     if progress:
         progress("visitors")
 
@@ -196,19 +201,19 @@ def refresh_warehouse(direct, date_from, date_to, *, staged_target=None, sync_ca
         replace_range(ch, tables[PERFORMANCE_TABLE], date_from, date_to, base_rows,
                       ("date","campaign_id","campaign_name","campaign_type","ad_group_id","ad_group_name",
                        "ad_network_type","device","gender","age","impressions","clicks","cost","sessions","bounces",
-                       "avg_pageviews","avg_impression_position","avg_click_position","loaded_at"))
+                       "avg_pageviews","avg_impression_position","avg_click_position","loaded_at"), account=account)
         replace_range(ch, tables[GOAL_TABLE], date_from, date_to, goal_rows,
                       ("date","campaign_id","ad_group_id","device","gender","age","goal_id","goal_name",
-                       "conversions","loaded_at"))
+                       "conversions","loaded_at"), account=account)
         replace_range(ch, tables[CRITERIA_TABLE], date_from, date_to, criteria_rows,
                       ("date","campaign_id","campaign_name","campaign_type","ad_group_id","ad_group_name",
                        "ad_network_type","criterion_id","criterion","criterion_type","impressions","clicks","cost","sessions",
-                       "bounces","avg_pageviews","avg_impression_position","avg_click_position","loaded_at"))
+                       "bounces","avg_pageviews","avg_impression_position","avg_click_position","loaded_at"), account=account)
         replace_range(ch, tables[CRITERIA_GOAL_TABLE], date_from, date_to, criteria_goal_rows,
                       ("date","campaign_id","ad_group_id","criterion_id","criterion_type","goal_id","goal_name",
-                       "conversions","loaded_at"))
+                       "conversions","loaded_at"), account=account)
         replace_range(ch, tables[VISITOR_TABLE], date_from, date_to, visitor_rows,
-                      ("date","campaign_id","users","new_users","loaded_at"))
+                      ("date","campaign_id","users","new_users","loaded_at"), account=account)
 
     if staged_target is None:
         with staged_tables() as target:

@@ -17,6 +17,7 @@ from seo_analytics.services.configuration import (
     CONFIG_GOALS,
     build_configuration_workbook,
     load_configuration,
+    configuration_guard,
 )
 from seo_analytics.services.clickhouse import reclassify_phrase_types
 from seo_analytics.models import SeoBrandMask, SeoExportRun
@@ -136,13 +137,14 @@ class SeoConfigurationUploadView(SeoAccessMixin, APIView):
         if uploaded.size > 5 * 1024 * 1024:
             raise ValidationError({"file": "Размер файла не должен превышать 5 МБ."})
         try:
-            with transaction.atomic():
+            with configuration_guard(), transaction.atomic():
                 result = load_configuration(uploaded, kind)
                 if kind == CONFIG_BRANDS:
                     try:
-                        reclassify_phrase_types(
-                            SeoBrandMask.objects.filter(is_active=True).values_list("mask", flat=True)
-                        )
+                        reclassify_phrase_types({
+                            account: list(SeoBrandMask.objects.filter(account=account, is_active=True).values_list("mask", flat=True))
+                            for account in result["accounts"]
+                        })
                     except Exception as exc:
                         logger.exception("SEO phrase reclassification failed")
                         raise ValueError(
@@ -150,7 +152,7 @@ class SeoConfigurationUploadView(SeoAccessMixin, APIView):
                         ) from exc
         except (ValueError, TypeError, BadZipFile, InvalidFileException) as exc:
             raise ValidationError({"file": str(exc)})
-        cache.delete_pattern("seo:report:v1:*")
+        cache.delete_pattern("seo:report:*")
         cache.delete_pattern("seo:report:v2:*")
         cache.delete_pattern("seo:report:v3:*")
         cache.delete_pattern("seo:report:v4:*")

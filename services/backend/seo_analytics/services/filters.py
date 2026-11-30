@@ -1,6 +1,7 @@
 from datetime import date
 
 from rest_framework.exceptions import ValidationError
+from seo_analytics.services.accounts import validate_account
 
 
 FILTER_KEYS = ("device", "search_engine", "region", "robotness")
@@ -14,6 +15,10 @@ def _date(value, field):
 
 
 def normalize_query(query_params):
+    try:
+        account = validate_account(query_params.get("account", "all"), allow_all=True)
+    except ValueError as exc:
+        raise ValidationError({"account": str(exc)})
     today = date.today()
     date_from = _date(query_params.get("date_from", f"{today.year}-01-01"), "date_from")
     date_to = _date(query_params.get("date_to", today.isoformat()), "date_to")
@@ -23,6 +28,7 @@ def normalize_query(query_params):
         raise ValidationError("Максимальный период отчёта — 10 лет.")
 
     result = {
+        "account": account,
         "date_from": date_from.isoformat(),
         "date_to": date_to.isoformat(),
     }

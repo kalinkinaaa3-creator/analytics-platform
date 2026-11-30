@@ -847,7 +847,7 @@ def check_lead_generation_mart_health(today, problems, ok):
                                 WHERE source_created_at IS NOT NULL
                                 UNION ALL
                                 SELECT toStartOfWeek(date, 1) week_start
-                                FROM default.context_performance_daily
+                                FROM default.context_performance_daily WHERE account = 'iplast'
                             )
                         ), actual AS (
                             SELECT week_start FROM {table} WHERE row_kind = 'total'
@@ -919,7 +919,7 @@ def check_lead_generation_mart_health(today, problems, ok):
                             ) bitrix USING week_start
                             LEFT JOIN (
                                 SELECT toStartOfWeek(date, 1) week_start, sum(cost) direct_cost
-                                FROM default.context_performance_daily GROUP BY week_start
+                                FROM default.context_performance_daily WHERE account = 'iplast' GROUP BY week_start
                             ) direct USING week_start
                             WHERE mart.total_leads != ifNull(bitrix.total_leads, 0)
                                OR mart.target_leads != ifNull(bitrix.target_leads, 0)

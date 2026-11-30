@@ -21,7 +21,7 @@ from context_analytics.services.export_jobs import (
     ExportAlreadyRunning, export_directory, launch_export, state,
 )
 from datasets.api.permissions import HasInternalApiKey
-from seo_analytics.services.configuration import CONFIG_GOALS, build_configuration_workbook, load_configuration
+from seo_analytics.services.configuration import CONFIG_GOALS, build_configuration_workbook, load_configuration, configuration_guard
 
 class AccessMixin:
     edit_required = False
@@ -110,7 +110,8 @@ class ConfigurationUploadView(AccessMixin, APIView):
         if uploaded.size > 5 * 1024 * 1024:
             raise ValidationError({"file": "Размер файла не должен превышать 5 МБ."})
         try:
-            result = load_configuration(uploaded, CONFIG_GOALS)
+            with configuration_guard():
+                result = load_configuration(uploaded, CONFIG_GOALS)
         except (ValueError, TypeError, BadZipFile, InvalidFileException) as exc:
             raise ValidationError({"file": str(exc)})
         cache.delete_pattern("seo:report:*")

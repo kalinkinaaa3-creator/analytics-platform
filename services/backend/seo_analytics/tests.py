@@ -49,17 +49,21 @@ class SeoWarehouseReportingTests(SimpleTestCase):
 
 
 class SeoConfigurationTests(TestCase):
+    def setUp(self):
+        SeoGoal.objects.update_or_create(external_id=500791856, account="iplast", defaults={"name": "Формы с сайта"})
+        SeoGoal.objects.update_or_create(external_id=234432026, account="iplast", defaults={"name": "Все цели (Old)"})
+
     def _upload(self, kind=CONFIG_GOALS):
         workbook = Workbook()
         sheet = workbook.active
         sheet.title = "Загрузка"
         if kind == CONFIG_GOALS:
-            sheet.append(["goal_id", "Наименование для отражения"])
-            sheet.append([500791856, "Формы с сайта"])
-            sheet.append([234432026, "КЦ — Все целевые действия"])
+            sheet.append(["goal_id", "Наименование для отражения", "Кабинет"])
+            sheet.append([500791856, "Формы с сайта", "Айпласт"])
+            sheet.append([234432026, "Все цели (Old)", "Айпласт"])
         else:
-            sheet.append(["Брендовая маска"])
-            sheet.append(["iplast"])
+            sheet.append(["Брендовая маска", "Кабинет"])
+            sheet.append(["iplast", "Айпласт"])
         stream = BytesIO()
         workbook.save(stream)
         stream.seek(0)
@@ -141,7 +145,7 @@ class SeoGoalCatalogTests(TestCase):
             external_id=101, name="Название для отражения", source_name="Старое",
             is_active=True, is_available=True,
         )
-        client = Mock()
+        client = Mock(account="iplast")
         client.goals.return_value = [
             {"id": 101, "name": "Новое имя Метрики"},
             {"id": 202, "name": "Новая цель", "type": "composite", "steps": [

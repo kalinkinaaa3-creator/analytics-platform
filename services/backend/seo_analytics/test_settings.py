@@ -1,0 +1,25 @@
+"""Isolated analytics tests: no live database, API calls or notifications."""
+SECRET_KEY = "analytics-tests-only"
+DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+USE_TZ = True
+TIME_ZONE = "Europe/Moscow"
+INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "seo_analytics", "context_analytics"]
+MIGRATION_MODULES = {"seo_analytics": None, "context_analytics": None}
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+YANDEX_METRIKA_TOKEN = "test-token"
+YANDEX_METRIKA_COUNTER_ID = "1230724"
+YANDEX_METRIKA_API_URL = "https://api-metrika.yandex.net"
+YANDEX_METRIKA_API_TIMEOUT = 30
+YANDEX_MARKET_METRIKA_COUNTER_ID = "106646302"
+YANDEX_MARKET_METRIKA_TOKEN = ""
+YANDEX_MARKET_DIRECT_TOKEN = "market-test-token"
+YANDEX_MARKET_DIRECT_CLIENT_LOGIN = ""
+YANDEX_DIRECT_TOKEN = "iplast-test-token"
+YANDEX_DIRECT_CLIENT_LOGIN = ""
+YANDEX_DIRECT_API_URL = "https://api.direct.yandex.com/json/v5"
+YANDEX_DIRECT_API_TIMEOUT = 30
+SEO_REPORT_CACHE_TIMEOUT = 60
+CONTEXT_REPORT_CACHE_TIMEOUT = 60
+TOPVISOR_API_KEY = ""
+TOPVISOR_PROJECT_ID = ""

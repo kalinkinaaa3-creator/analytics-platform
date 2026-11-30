@@ -7,6 +7,8 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from seo_analytics.models import SeoGoal
+from seo_analytics.services.accounts import selected_accounts, ACCOUNT_LABELS
+from seo_analytics.services.report_goals import report_goals
 from seo_analytics.services.clickhouse import (
     CONVERSION_TABLE, LANDING_TABLE, PHRASE_TABLE, TRAFFIC_TABLE,
     ensure_seo_tables,
@@ -16,6 +18,7 @@ from seo_analytics.services.clickhouse import (
 HEADER_FILL = PatternFill("solid", fgColor="536F50")
 MAX_SHEET_ROWS = 900_000
 LABELS = {
+    "account": "Кабинет",
     "month": "Месяц", "device": "Тип устройства",
     "search_engine": "Поисковая система", "region": "Область",
     "robotness": "Роботность",
@@ -108,8 +111,9 @@ def _definition(page):
 
 
 def _where(filters, supported, date_from, date_to, page):
-    clauses = ["month >= %(date_from)s", "month <= %(date_to)s"]
+    clauses = ["month >= %(date_from)s", "month <= %(date_to)s", "account IN %(accounts)s"]
     params = {
+        "accounts": selected_accounts(filters.get("account", "all")),
         "date_from": date_from.replace(day=1),
         "date_to": date_to.replace(day=1),
     }
@@ -119,11 +123,11 @@ def _where(filters, supported, date_from, date_to, page):
             clauses.append(f"{key} IN %({key})s")
             params[key] = values
     if page in {"conversions", "unique-conversions"}:
-        goal_ids = tuple(SeoGoal.objects.filter(is_active=True, is_available=True).values_list("external_id", flat=True))
-        clauses.append("goal_id IN %(goal_ids)s")
+        goal_ids = tuple((goal.account, goal.external_id) for goal in report_goals(filters))
+        clauses.append("(account, goal_id) IN %(goal_ids)s")
         # goal_id=0 is a technical denominator row named "Итого" and must not
         # be exposed as a data row in user exports.
-        params["goal_ids"] = goal_ids or (-1,)
+        params["goal_ids"] = goal_ids or (("", 0),)
     return " AND ".join(clauses), params
 
 
@@ -154,6 +158,10 @@ def _export_columns(definition):
 
 def build_report_workbook(page, filters, destination=None, progress=None):
     definition = _definition(page)
+    goal_names = {(goal.account, goal.external_id): goal.name for goal in report_goals(filters)}
+    if definition:
+        definition = {**definition, "columns": (*definition["columns"], "account"),
+                      "select": definition["select"] + ", account"}
     workbook = Workbook(write_only=True)
     if definition is None:
         sheet = workbook.create_sheet("Данные")
@@ -168,8 +176,20 @@ def build_report_workbook(page, filters, destination=None, progress=None):
         where, params = _where(
             filters, definition["filters"], date_from, date_to, page,
         )
+        source_table = definition["table"]
+        if page in {"conversions", "unique-conversions"}:
+            dimensions = "account,month,device,search_engine,region,search_phrase,phrase_type,age_interval,gender"
+            goal_columns = ",".join(
+                f"g.{column} AS {column}" for column in source_columns
+                if column not in {"visits", "users", "conversion"}
+            )
+            source_table = (
+                f"(SELECT {goal_columns}, ifNull(d.visits,0) AS visits, ifNull(d.users,0) AS users "
+                f"FROM {CONVERSION_TABLE} g LEFT JOIN (SELECT {dimensions},sum(visits) visits,sum(users) users "
+                f"FROM {CONVERSION_TABLE} WHERE goal_id=0 GROUP BY {dimensions}) d USING ({dimensions}))"
+            )
         rows = client.execute_iter(
-            f"SELECT {definition['select']} FROM {definition['table']} "
+            f"SELECT {definition['select']} FROM {source_table} "
             f"WHERE {where} ORDER BY month, search_engine",
             params,
             settings={"max_block_size": 10_000},
@@ -187,9 +207,15 @@ def build_report_workbook(page, filters, destination=None, progress=None):
                 sheet = workbook.create_sheet(title)
                 _header(sheet, columns)
                 row_number = 0
+            source_row = list(source_row)
+            owner = source_row[source_columns.index("account")]
+            if "goal_name" in source_columns:
+                goal_id = source_row[source_columns.index("goal_id")]
+                source_row[source_columns.index("goal_name")] = goal_names.get((owner, goal_id), source_row[source_columns.index("goal_name")])
+            source_row[source_columns.index("account")] = ACCOUNT_LABELS.get(owner, owner)
             output_row = [source_row[index] for index in indexes]
             output_row[0] = _month_label(output_row[0])
-            sheet.append(output_row)
+            sheet.append([("\'" + value) if isinstance(value, str) and value.startswith(("=", "+", "-", "@")) else value for value in output_row])
             row_number += 1
             total_rows += 1
             if progress and total_rows % 10_000 == 0:

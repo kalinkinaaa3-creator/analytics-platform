@@ -1,9 +1,11 @@
 from django.conf import settings
 from django.db import models
 import uuid
+from seo_analytics.services.accounts import ACCOUNT_CHOICES
 
 
 class ContextCampaign(models.Model):
+    account = models.CharField(max_length=16, choices=ACCOUNT_CHOICES, default="iplast", db_index=True)
     external_id = models.BigIntegerField(unique=True, db_index=True)
     name = models.CharField(max_length=255)
     campaign_type = models.CharField(max_length=64, blank=True, default="", db_index=True)
@@ -21,6 +23,7 @@ class ContextCampaign(models.Model):
 
 
 class ContextRefreshRun(models.Model):
+    account = models.CharField(max_length=16, choices=ACCOUNT_CHOICES, default="iplast", db_index=True)
     class Status(models.TextChoices):
         RUNNING = "running", "Running"
         SUCCESS = "success", "Success"

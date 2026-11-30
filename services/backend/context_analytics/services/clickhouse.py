@@ -120,6 +120,8 @@ def ensure_tables():
             client.execute(ddl)
         _migrate_optional_performance_metrics(client)
         _migrate_visitor_table(client)
+        for table in LIVE_TABLES:
+            client.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS account LowCardinality(String) DEFAULT 'iplast'")
         _tables_ready = True
     return client
 
@@ -129,12 +131,12 @@ def context_warehouse_is_empty():
     return int(client.execute(f"SELECT count() FROM {PERFORMANCE_TABLE}")[0][0]) == 0
 
 
-def context_warehouse_max_date():
+def context_warehouse_max_date(account="iplast"):
     """Return the loading watermark from the primary performance table."""
     client = ensure_tables()
     # max(Date) returns the Date epoch for an empty ClickHouse table. Keep the
     # empty state explicit so the command reliably selects initial backfill.
-    return client.execute(f"SELECT maxOrNull(date) FROM {PERFORMANCE_TABLE}")[0][0]
+    return client.execute(f"SELECT maxOrNull(date) FROM {PERFORMANCE_TABLE} WHERE account = %(account)s", {"account": account})[0][0]
 
 
 def _validate_staged_tables(tables):
@@ -175,7 +177,11 @@ def staged_tables_exist(tables):
             "SELECT database,name FROM system.tables WHERE database = 'default'"
         )
     }
-    return all(staged in existing for staged in tables.values())
+    present = all(staged in existing for staged in tables.values())
+    if present:
+        for staged in tables.values():
+            client.execute(f"ALTER TABLE {staged} ADD COLUMN IF NOT EXISTS account LowCardinality(String) DEFAULT 'iplast'")
+    return present
 
 
 def discard_staged_tables(tables):
@@ -198,7 +204,7 @@ def publish_staged_tables(tables):
         try:
             client.execute(f"DROP TABLE {backup}")
         except Exception:
-            # Publication already succeeded atomically; a leftover backup is
+            # The publication query completed; a leftover backup is
             # safer than reporting the refresh as failed and rebuilding it.
             logger.exception("Failed to drop published context backup %s", backup)
 
@@ -208,14 +214,15 @@ def staged_tables():
     client, shadows = create_staged_tables()
     try:
         yield client, shadows
-        publish_staged_tables(shadows)
     except Exception:
         discard_staged_tables(shadows)
         raise
+    # Publication can fail after moving some names: retain the remaining data.
+    publish_staged_tables(shadows)
 
 
-def replace_range(client, table, date_from, date_to, rows, columns):
-    client.execute(f"ALTER TABLE {table} DELETE WHERE date BETWEEN %(date_from)s AND %(date_to)s SETTINGS mutations_sync=1",
-                   {"date_from": date_from, "date_to": date_to})
+def replace_range(client, table, date_from, date_to, rows, columns, *, account="iplast"):
+    client.execute(f"ALTER TABLE {table} DELETE WHERE date BETWEEN %(date_from)s AND %(date_to)s AND account = %(account)s SETTINGS mutations_sync=1",
+                   {"date_from": date_from, "date_to": date_to, "account": account})
     if rows:
-        client.execute(f"INSERT INTO {table} ({', '.join(columns)}) VALUES", rows)
+        client.execute(f"INSERT INTO {table} ({', '.join((*columns, 'account'))}) VALUES", [(*row, account) for row in rows])

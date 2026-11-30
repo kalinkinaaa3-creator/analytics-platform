@@ -94,6 +94,7 @@ def _load_traffic(client, month, date1, date2, loaded_at, table=TRAFFIC_TABLE):
         ("month", "device", "search_engine", "region", "robotness",
          "age_interval", "gender", "visits", "pageviews", "users", "new_users",
          "new_visits", "new_pageviews", "returned_visits", "returned_pageviews", "loaded_at"),
+        account=getattr(client, "account", "iplast"),
     )
     return len(rows), payload.get("pages_loaded", 0) + segmented_payload.get("pages_loaded", 0)
 
@@ -115,6 +116,7 @@ def _load_phrases(client, month, date1, date2, loaded_at, masks, table=PHRASE_TA
         table, month, rows,
         ("month", "search_engine", "robotness", "search_phrase", "phrase_type",
          "visits", "pageviews", "users", "new_users", "loaded_at"),
+        account=getattr(client, "account", "iplast"),
     )
     return len(rows), payload.get("pages_loaded", 0)
 
@@ -133,6 +135,7 @@ def _load_landings(client, month, date1, date2, loaded_at, table=LANDING_TABLE):
         table, month, rows,
         ("month", "device", "search_engine", "region", "landing_url", "visits",
          "pageviews", "users", "new_users", "loaded_at"),
+        account=getattr(client, "account", "iplast"),
     )
     return len(rows), payload.get("pages_loaded", 0)
 
@@ -171,20 +174,22 @@ def _load_conversions(client, month, date1, date2, loaded_at, masks, goals, tabl
         ("month", "device", "search_engine", "region", "search_phrase", "phrase_type",
          "age_interval", "gender",
          "goal_id", "goal_name", "goal_reaches", "goal_users", "visits", "users", "loaded_at"),
+        account=getattr(client, "account", "iplast"),
     )
     return len(rows), pages
 
 
 def refresh_warehouse(client, date_from, date_to, *, staged_target=None, progress=None):
     loaded_at = timezone.localtime()
+    account = getattr(client, "account", "iplast")
     available_through = timezone.localdate() - timedelta(days=1)
     masks = [
         " ".join(value.strip().lower().replace("ё", "е").split())
-        for value in SeoBrandMask.objects.filter(is_active=True).values_list("mask", flat=True)
+        for value in SeoBrandMask.objects.filter(account=account, is_active=True).values_list("mask", flat=True)
     ]
     # The warehouse always contains every goal available in Metrika. The upload
     # file controls only which goals are shown and aggregated by the dashboard.
-    goals = list(SeoGoal.objects.filter(is_available=True).order_by("position", "id"))
+    goals = list(SeoGoal.objects.filter(account=account, is_available=True).order_by("position", "id"))
     stats = {}
     manager = staged_seo_tables() if staged_target is None else nullcontext(staged_target)
     with manager as tables:

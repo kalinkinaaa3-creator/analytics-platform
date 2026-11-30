@@ -1,10 +1,12 @@
 from django.conf import settings
 from django.db import models
 import uuid
+from seo_analytics.services.accounts import ACCOUNT_CHOICES
 
 
 class SeoGoal(models.Model):
-    external_id = models.BigIntegerField(unique=True, db_index=True)
+    account = models.CharField(max_length=16, choices=ACCOUNT_CHOICES, default="iplast", db_index=True)
+    external_id = models.BigIntegerField(db_index=True)
     name = models.CharField(max_length=255)
     source_name = models.CharField(max_length=255, blank=True, default="")
     parent_external_id = models.BigIntegerField(null=True, blank=True, db_index=True)
@@ -19,6 +21,7 @@ class SeoGoal(models.Model):
 
     class Meta:
         db_table = "seo_goal"
+        constraints = [models.UniqueConstraint(fields=("account", "external_id"), name="seo_goal_account_external_unique")]
         ordering = ("position", "id")
 
     def __str__(self):
@@ -26,13 +29,15 @@ class SeoGoal(models.Model):
 
 
 class SeoBrandMask(models.Model):
-    mask = models.CharField(max_length=255, unique=True)
+    account = models.CharField(max_length=16, choices=ACCOUNT_CHOICES, default="iplast", db_index=True)
+    mask = models.CharField(max_length=255)
     is_active = models.BooleanField(default=True, db_index=True)
     date_add = models.DateTimeField(auto_now_add=True)
     date_update = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "seo_brand_mask"
+        constraints = [models.UniqueConstraint(fields=("account", "mask"), name="seo_mask_account_mask_unique")]
         ordering = ("mask",)
 
     def __str__(self):
@@ -40,6 +45,7 @@ class SeoBrandMask(models.Model):
 
 
 class SeoRefreshRun(models.Model):
+    account = models.CharField(max_length=16, choices=ACCOUNT_CHOICES, default="iplast", db_index=True)
     class Status(models.TextChoices):
         RUNNING = "running", "Running"
         SUCCESS = "success", "Success"

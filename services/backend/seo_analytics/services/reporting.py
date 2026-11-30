@@ -43,7 +43,7 @@ def get_report(page, filters):
         message = "Раздел конкурентов будет подключён отдельным этапом." if page == "competitors" else "Раздел позиций будет подключён отдельным этапом."
         return {"availability": "planned", "message": message, "cards": {}, "charts": {}, "tables": {}, "quality": []}
 
-    cache_version = "v7" if page == "landing-pages" else "v5" if page in {"visits", "new-visitors", "returning-visitors", "traffic-change", "unique-conversions"} else "v3"
+    cache_version = "v8"
     cache_key = f"seo:report:{cache_version}:{page}:{_hash(page, filters)}"
     cached = cache.get(cache_key)
     if cached is not None:

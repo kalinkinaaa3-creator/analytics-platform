@@ -89,6 +89,8 @@ def ensure_seo_tables():
     client.execute(
         f"ALTER TABLE {CONVERSION_TABLE} ADD COLUMN IF NOT EXISTS gender LowCardinality(String) AFTER age_interval"
     )
+    for table in SEO_LIVE_TABLES:
+        client.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS account LowCardinality(String) DEFAULT 'iplast'")
     _tables_ready = True
     return client
 
@@ -97,14 +99,14 @@ def drop_legacy_report_mart():
     get_clickhouse_client().execute("DROP TABLE IF EXISTS default.seo_report_mart")
 
 
-def replace_month(table, month, rows, columns):
+def replace_month(table, month, rows, columns, *, account="iplast"):
     client = ensure_seo_tables()
     client.execute(
-        f"ALTER TABLE {table} DELETE WHERE month = %(month)s SETTINGS mutations_sync = 1",
-        {"month": month},
+        f"ALTER TABLE {table} DELETE WHERE month = %(month)s AND account = %(account)s SETTINGS mutations_sync = 1",
+        {"month": month, "account": account},
     )
     if rows:
-        client.execute(f"INSERT INTO {table} ({', '.join(columns)}) VALUES", rows)
+        client.execute(f"INSERT INTO {table} ({', '.join((*columns, 'account'))}) VALUES", [(*row, account) for row in rows])
 
 
 def _validate_seo_staged_tables(tables):
@@ -145,7 +147,11 @@ def seo_staged_tables_exist(tables):
             "SELECT database,name FROM system.tables WHERE database = 'default'"
         )
     }
-    return all(staged in existing for staged in tables.values())
+    present = all(staged in existing for staged in tables.values())
+    if present:
+        for staged in tables.values():
+            client.execute(f"ALTER TABLE {staged} ADD COLUMN IF NOT EXISTS account LowCardinality(String) DEFAULT 'iplast'")
+    return present
 
 
 def discard_seo_staged_tables(tables):
@@ -177,53 +183,70 @@ def staged_seo_tables():
     shadows = create_seo_staged_tables()
     try:
         yield shadows
-        publish_seo_staged_tables(shadows)
     except Exception:
         discard_seo_staged_tables(shadows)
         raise
+    # A failed multi-table RENAME may already have moved some tables. Preserve
+    # every remaining snapshot for diagnosis instead of deleting it on error.
+    publish_seo_staged_tables(shadows)
 
 
-def reclassify_phrase_types(masks):
+def reclassify_phrase_types(masks, *, account="iplast"):
+    """Prepare both classification tables before publishing; retain failed snapshots."""
+    from seo_analytics.services.accounts import validate_account
+    by_account = masks if isinstance(masks, dict) else {account: masks}
     client = ensure_seo_tables()
-    normalized = [str(mask).strip().lower().replace("ё", "е") for mask in masks if str(mask).strip()]
-    brand_conditions = [
-        f"positionCaseInsensitiveUTF8(replaceAll(search_phrase, 'ё', 'е'), %(mask_{index})s) > 0"
-        for index, _mask in enumerate(normalized)
-    ]
-    params = {f"mask_{index}": mask for index, mask in enumerate(normalized)}
-    brand = " OR ".join(brand_conditions) or "0"
-    expression = (
-        "multiIf(empty(trimBoth(search_phrase)) OR lowerUTF8(search_phrase) IN "
-        "('не определено', 'not defined', 'undefined'), 'Не определено', "
-        f"({brand}), 'Брендовые', 'Небрендовые')"
-    )
+    params = {}
+    expression = "phrase_type"
+    for owner_index, (owner, owner_masks) in enumerate(by_account.items()):
+        validate_account(owner)
+        params[f"owner_{owner_index}"] = owner
+        conditions = []
+        for mask_index, mask in enumerate(owner_masks):
+            normalized = str(mask).strip().lower().replace("ё", "е")
+            if not normalized:
+                continue
+            key = f"mask_{owner_index}_{mask_index}"
+            params[key] = normalized
+            conditions.append(f"positionCaseInsensitiveUTF8(replaceAll(search_phrase, 'ё', 'е'), %({key})s) > 0")
+        brand = " OR ".join(conditions) or "0"
+        classification = (
+            "multiIf(empty(trimBoth(search_phrase)) OR lowerUTF8(search_phrase) IN "
+            "('не определено', 'not defined', 'undefined'), 'Не определено', "
+            f"({brand}), 'Брендовые', 'Небрендовые')"
+        )
+        expression = f"if(account = %(owner_{owner_index})s, {classification}, {expression})"
     table_columns = {
-        PHRASE_TABLE: (
-            "month, search_engine, robotness, search_phrase, phrase_type, "
-            "visits, pageviews, users, new_users, loaded_at"
-        ),
-        CONVERSION_TABLE: (
-            "month, device, search_engine, region, search_phrase, phrase_type, "
-            "age_interval, gender, "
-            "goal_id, goal_name, goal_reaches, goal_users, visits, users, loaded_at"
-        ),
+        PHRASE_TABLE: "month,search_engine,robotness,search_phrase,phrase_type,visits,pageviews,users,new_users,loaded_at,account",
+        CONVERSION_TABLE: "month,device,search_engine,region,search_phrase,phrase_type,age_interval,gender,goal_id,goal_name,goal_reaches,goal_users,visits,users,loaded_at,account",
     }
-    for table, columns in table_columns.items():
-        suffix = uuid4().hex
-        shadow = f"{table}__reclass_{suffix}"
-        backup = f"{table}__backup_{suffix}"
-        select_columns = columns.replace("phrase_type", f"{expression} AS phrase_type")
-        try:
+    suffix = uuid4().hex
+    shadows = {table: f"{table}__reclass_{suffix}" for table in table_columns}
+    backups = {table: f"{table}__backup_{suffix}" for table in table_columns}
+    publication_started = False
+    try:
+        for table, columns in table_columns.items():
+            shadow = shadows[table]
+            select_columns = columns.replace("phrase_type", f"{expression} AS phrase_type")
             client.execute(f"CREATE TABLE {shadow} AS {table}")
-            client.execute(
-                f"INSERT INTO {shadow} ({columns}) SELECT {select_columns} FROM {table}",
-                params,
-            )
-            client.execute(f"RENAME TABLE {table} TO {backup}, {shadow} TO {table}")
+            client.execute(f"INSERT INTO {shadow} ({columns}) SELECT {select_columns} FROM {table}", params)
+        renames = []
+        for table in table_columns:
+            renames.extend((f"{table} TO {backups[table]}", f"{shadows[table]} TO {table}"))
+        publication_started = True
+        client.execute(f"RENAME TABLE {', '.join(renames)}")
+    except Exception:
+        if not publication_started:
+            for shadow in shadows.values():
+                client.execute(f"DROP TABLE IF EXISTS {shadow}")
+        else:
+            logger.exception("Classification publication requires inspection; snapshots=%s backups=%s", shadows, backups)
+        raise
+    for backup in backups.values():
+        try:
             client.execute(f"DROP TABLE {backup}")
         except Exception:
-            client.execute(f"DROP TABLE IF EXISTS {shadow}")
-            raise
+            logger.exception("Failed to drop published classification backup %s", backup)
 
 
 def seo_warehouse_is_empty():
@@ -234,19 +257,19 @@ def seo_warehouse_is_empty():
     )
 
 
-def traffic_audience_needs_backfill():
+def traffic_audience_needs_backfill(account="iplast"):
     """Old traffic rows have no segmented visits/pageviews for audience depth."""
     client = ensure_seo_tables()
     return bool(client.execute(
         f"SELECT 1 FROM {TRAFFIC_TABLE} "
-        "WHERE visits > 0 AND new_visits + returned_visits = 0 LIMIT 1"
+        "WHERE account = %(account)s AND visits > 0 AND new_visits + returned_visits = 0 LIMIT 1", {"account": account}
     ))
 
 
-def seo_warehouse_max_month():
+def seo_warehouse_max_month(account="iplast"):
     """Return the loading watermark from the primary SEO traffic table."""
     client = ensure_seo_tables()
     # ClickHouse returns the Date epoch (1970-01-01) for max(Date) over an
     # empty table. maxOrNull is required so the refresh can distinguish an
     # empty warehouse from a real loading watermark.
-    return client.execute(f"SELECT maxOrNull(month) FROM {TRAFFIC_TABLE}")[0][0]
+    return client.execute(f"SELECT maxOrNull(month) FROM {TRAFFIC_TABLE} WHERE account = %(account)s", {"account": account})[0][0]

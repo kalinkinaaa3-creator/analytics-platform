@@ -809,7 +809,7 @@
 .context-kpis {
   display:grid;
   margin:0 15px 12px 0;
-  grid-template-columns:repeat(9,minmax(115px,1fr));
+  grid-template-columns:repeat(8,minmax(115px,1fr));
   gap:12px
 }
 .context-kpis article,.context-goal-cards article {
@@ -1973,3 +1973,5 @@
 .context-goal-row-tooltip {
   font-family:Helvetica,Arial,sans-serif;
 }
+
+.context-dashboard--conversions .context-kpis { grid-template-columns: minmax(240px, 460px); }

@@ -26,9 +26,11 @@ class MetrikaClient:
     cache_prefix = "seo:metrika:v1"
     logger = logger
 
-    def __init__(self, *, progress=None):
-        self.token = settings.YANDEX_METRIKA_TOKEN.strip()
-        self.counter_id = settings.YANDEX_METRIKA_COUNTER_ID.strip()
+    def __init__(self, *, progress=None, account="iplast"):
+        from seo_analytics.services.accounts import account_setting, metrika_token, validate_account
+        self.account = validate_account(account)
+        self.token = metrika_token(account).strip()
+        self.counter_id = account_setting(account, "METRIKA_COUNTER_ID").strip()
         self.base_url = settings.YANDEX_METRIKA_API_URL.rstrip("/") + "/"
         self.timeout = settings.YANDEX_METRIKA_API_TIMEOUT
         self.progress = progress

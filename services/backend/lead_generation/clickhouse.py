@@ -5,7 +5,7 @@ from django.core.cache import cache
 
 from analytics.clickhouse.client import get_clickhouse_client
 from bitrix24.services.clickhouse import TABLE_NAME as BITRIX_TABLE
-from context_analytics.services.clickhouse import PERFORMANCE_TABLE
+from context_analytics.services.clickhouse import PERFORMANCE_TABLE, ensure_tables as ensure_context_tables
 from dashboards.realtime import notify_dashboard_updated
 
 from .cache import invalidate_lead_generation_cache
@@ -61,6 +61,7 @@ def rebuild_mart():
     client = None
     staging = f"default.lead_generation_weekly_mart_staging_{uuid4().hex[:12]}"
     try:
+        ensure_context_tables()
         client = get_clickhouse_client()
         built_at = client.execute("SELECT now64(3, 'Europe/Moscow')")[0][0]
         _create_table(client, MART_TABLE)
@@ -87,7 +88,7 @@ def rebuild_mart():
                     WHERE source_created_at IS NOT NULL
                     UNION ALL
                     SELECT DISTINCT toStartOfWeek(date, 1) AS week_start
-                    FROM {PERFORMANCE_TABLE}
+                    FROM {PERFORMANCE_TABLE} WHERE account = 'iplast'
                 )
             ) weeks
             LEFT JOIN
@@ -110,7 +111,7 @@ def rebuild_mart():
                 SELECT toStartOfWeek(date, 1) AS week_start,
                        sum(cost) AS direct_cost,
                        toNullable(max(loaded_at)) AS context_loaded_at
-                FROM {PERFORMANCE_TABLE}
+                FROM {PERFORMANCE_TABLE} WHERE account = 'iplast'
                 GROUP BY week_start
             ) direct USING week_start
             UNION ALL

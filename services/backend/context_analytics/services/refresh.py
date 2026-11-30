@@ -59,7 +59,7 @@ def heartbeat(run, stats=None):
     cache.touch(LOCK_KEY, settings.CONTEXT_REFRESH_LOCK_TIMEOUT)
 
 
-def start_run(trigger, user=None):
+def start_run(trigger, user=None, account="iplast"):
     recover_stale()
     cache.delete(LAUNCH_KEY)
     if not cache.add(LOCK_KEY, "running", settings.CONTEXT_REFRESH_LOCK_TIMEOUT):
@@ -68,7 +68,7 @@ def start_run(trigger, user=None):
         with transaction.atomic():
             if ContextRefreshRun.objects.select_for_update().filter(status="running").exists():
                 raise ContextRefreshAlreadyRunning("Обновление контекстной рекламы уже выполняется.")
-            run = ContextRefreshRun.objects.create(status="running", trigger=trigger, started_by=user,
+            run = ContextRefreshRun.objects.create(status="running", trigger=trigger, started_by=user, account=account,
                                                    heartbeat_at=timezone.now())
             transaction.on_commit(lambda: _notify(run))
             return run

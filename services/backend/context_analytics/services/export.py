@@ -68,15 +68,14 @@ def build_workbook(page, filters, destination=None, progress=None):
         source = report.get("campaign_groups") or []
 
         if page == "conversions":
-            columns = ["Дата", "Кампания", "Группа объявлений", *[goal["name"] for goal in goals], "Все лиды"]
+            metric = filters.get("metric", "leads")
+            label = COLUMN_LABELS[metric]
+            columns = ["Дата", "Кампания", "Группа объявлений", "Цель", label]
             keys = columns
-            rows = ({
-                "Дата": row.get("date"),
-                "Кампания": row.get("campaign_name", ""),
-                "Группа объявлений": row.get("ad_group_name", ""),
-                **{goal["name"]: (row.get("goals") or {}).get(str(goal["id"]), 0) for goal in goals},
-                "Все лиды": row.get("leads", 0),
-            } for row in source)
+            goal = goals[0]["name"] if goals else ""
+            rows = ({"Дата": row.get("date"), "Кампания": row.get("campaign_name", ""),
+                     "Группа объявлений": row.get("ad_group_name", ""), "Цель": goal,
+                     label: row.get(metric)} for row in source)
         else:
             columns = ["Дата", "Кампания", "Группа объявлений", "Лиды", "CR", "CPL"]
             keys = columns
