@@ -14,16 +14,13 @@ def configured_goals(filters, *, context=False):
 
 def report_goals(filters, *, context=False):
     goals = list(configured_goals(filters, context=context))
-    if context and goals:
-        name = filters.get("goal") or goals[0].name
-        return [goal for goal in goals if goal.name == name]
+    if context:
+        names = filters.get("goals") or ([filters["goal"]] if filters.get("goal") else [])
+        if names:
+            return [goal for goal in goals if goal.name in names]
     return goals
 
 
 def goal_options(filters):
     names = configured_goals(filters, context=True).values_list("name", flat=True)
     return [{"id": name, "name": name} for name in dict.fromkeys(names)]
-
-
-def selected_goal(filters):
-    return filters.get("goal") or next((item["id"] for item in goal_options(filters)), "")

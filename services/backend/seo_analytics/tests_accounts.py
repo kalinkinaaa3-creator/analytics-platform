@@ -153,16 +153,19 @@ class AccountConfigurationTests(TestCase):
         self.assertNotIn("total", report["cards"])
 
     def test_campaign_conversion_ratios_use_filtered_counts(self):
+        SeoGoal.objects.create(account="market", external_id=999, name="Purchase", position=20)
         filters = normalize_query(QueryDict("account=all"))
+        self.assertEqual([g.external_id for g in report_goals({"goals": ["Purchase"]}, context=True)], [999])
         client = Mock()
         client.execute.side_effect = [
             [(1, "Первая", 11, "Группа", 10, 100), (2, "Вторая", 22, "Группа", 90, 900)],
-            [(1, 11, 2), (2, 22, 3)],
+            [(1, 11, "iplast", 101, 2), (2, 22, "market", 202, 3), (1, 11, "market", 999, 4)],
         ]
         configured, goals, rows = _conversion_breakdown(client, filters)
-        self.assertEqual(len(configured), 1)
+        self.assertEqual(len(configured), 2)
+        self.assertEqual(goals[1]["leads"], 4)
         self.assertEqual(goals[0]["leads"], 5)
-        self.assertEqual(rows[0]["cr"], 20)
+        self.assertEqual(rows[0]["cr"], 60)
         self.assertEqual(rows[1]["cpl"], 300)
 
 

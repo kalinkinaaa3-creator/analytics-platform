@@ -72,10 +72,16 @@ def build_workbook(page, filters, destination=None, progress=None):
             label = COLUMN_LABELS[metric]
             columns = ["Дата", "Кампания", "Группа объявлений", "Цель", label]
             keys = columns
-            goal = goals[0]["name"] if goals else ""
+            def metric_value(row, goal):
+                leads = row["goals"].get(goal, 0)
+                if metric == "cr":
+                    return leads * 100 / row["clicks"] if row["clicks"] else None
+                if metric == "cpl":
+                    return row["cost"] / leads if leads else None
+                return leads
             rows = ({"Дата": row.get("date"), "Кампания": row.get("campaign_name", ""),
                      "Группа объявлений": row.get("ad_group_name", ""), "Цель": goal,
-                     label: row.get(metric)} for row in source)
+                     label: metric_value(row, goal)} for row in source for goal in (item["name"] for item in goals))
         else:
             columns = ["Дата", "Кампания", "Группа объявлений", "Лиды", "CR", "CPL"]
             keys = columns

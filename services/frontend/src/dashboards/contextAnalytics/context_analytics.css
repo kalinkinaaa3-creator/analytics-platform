@@ -1982,10 +1982,10 @@
   font-family:Helvetica,Arial,sans-serif;
 }
 
-.context-dashboard--conversions .context-kpis { grid-template-columns: minmax(240px, 460px); }
+.context-dashboard--conversions .context-kpis { grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); }
 
-.context-dashboard--conversions .context-lead-table thead th:last-child .context-head-actions,
-.context-dashboard--conversions .context-lead-table thead th:last-child .context-sort { justify-content:flex-end; text-align:right; width:100%; }
+.context-dashboard--conversions .context-lead-table thead th:nth-child(n+3) .context-head-actions,
+.context-dashboard--conversions .context-lead-table thead th:nth-child(n+3) .context-sort { justify-content:flex-end; text-align:right; width:100%; }
 
 /* Wrap according to the available panel width, including beside a sidebar. */
 :root .context-dashboard .seo-filter-grid {

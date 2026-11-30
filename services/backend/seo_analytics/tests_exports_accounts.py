@@ -16,7 +16,7 @@ class AccountExportTests(TestCase):
     def test_conversion_export_uses_selected_metric_and_one_goal(self):
         report = {"configured_goals": [{"id": "SQL Calltouch", "name": "SQL Calltouch"}],
                   "campaign_groups": [{"date": date(2026, 9, 1), "campaign_name": "Кампания",
-                    "ad_group_name": "Группа", "leads": 2, "cr": 5, "cpl": 100}]}
+                    "ad_group_name": "Группа", "goals": {"SQL Calltouch": 2}, "clicks": 40, "cost": 200}]}
         for metric, expected in [("leads", 2), ("cr", 5), ("cpl", 100)]:
             with self.subTest(metric=metric), patch("context_analytics.services.export.get_export_report", return_value=report):
                 stream = build_workbook("conversions", {"account": "market", "goal": "SQL Calltouch", "metric": metric})
