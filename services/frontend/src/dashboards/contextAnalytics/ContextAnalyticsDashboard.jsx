@@ -292,7 +292,7 @@ function Conversions({ report, metric = "leads" }) {
   const total = report.summary || {};
   const toggle = (id) => setExpanded((old) => { const next = new Set(old); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const allOpen = campaigns.length > 0 && campaigns.every((row) => expanded.has(row.campaign_id));
-  return <><section className="context-kpis"><article><span>{report.goal} · {label}</span><strong>{formatted(metric, total[metric])}</strong></article></section>
+  return <><section className="context-kpis"><article className="context-card--has-help"><span>{report.goal} · {label}<MetricHelp metric={metric} /></span><strong>{formatted(metric, total[metric])}</strong></article></section>
     {!campaigns.length ? <Empty /> : <article className="seo-panel context-lead-table"><div><table><thead><tr>
       <SortHeader label="Кампания" sortKey="campaign_name" sort={sort} setSort={setSort} master={<TreeToggle all open={allOpen} onClick={() => setExpanded(allOpen ? new Set() : new Set(campaigns.map((row) => row.campaign_id)))} />} />
       <PlainHeader label="Группа объявлений" /><NumericSortHeader label={label} sortKey={metric} sort={sort} setSort={setSort} />
