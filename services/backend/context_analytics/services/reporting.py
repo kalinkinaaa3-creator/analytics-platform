@@ -18,14 +18,12 @@ from seo_analytics.services.report_goals import report_goals, goal_options, sele
 
 
 SUPPORTED_PAGES = {"summary", "weekly", "conversions", "criteria", "demography", "devices"}
-CACHE_VERSION = "v12"
+CACHE_VERSION = "v13"
 
 
 def normalize_query(params):
     account = validate_account(params.get("account", "all"), allow_all=True)
     goal = params.get("goal") or ""
-    if goal and goal not in GOAL_NAMES[:3]:
-        raise ValueError("Выберите одну из трёх целей отчёта.")
     metric = params.get("metric", "leads")
     if metric not in {"leads", "cr", "cpl"}:
         raise ValueError("Неизвестный показатель.")

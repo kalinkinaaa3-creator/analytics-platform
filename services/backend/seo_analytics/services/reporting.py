@@ -19,7 +19,7 @@ def _hash(page, filters):
     configuration = {}
     if page in {"conversions", "unique-conversions"}:
         configuration["goals"] = list(
-            SeoGoal.objects.filter(is_active=True, is_available=True)
+            SeoGoal.objects.filter(is_active=True)
             .order_by("position", "id")
             .values_list("external_id", "name", "position", "date_update")
         )

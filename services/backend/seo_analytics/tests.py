@@ -159,7 +159,7 @@ class SeoGoalCatalogTests(TestCase):
         self.assertEqual(result["received"], 3)
         self.assertEqual(existing.name, "Название для отражения")
         self.assertEqual(existing.source_name, "Новое имя Метрики")
-        self.assertTrue(created.is_active)
+        self.assertFalse(created.is_active)
         self.assertEqual(created.name, "Новая цель")
         self.assertEqual(nested.parent_external_id, 202)
         self.assertEqual(nested.nesting_level, 1)

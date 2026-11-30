@@ -209,7 +209,7 @@ def _phrases(filters):
 def _conversions(page, filters):
     where, params = _where(filters, {"device", "search_engine", "region", "phrase_type"})
     goals = report_goals(filters)
-    names = [name for name in GOAL_NAMES if any(goal.name == name for goal in goals)]
+    names = list(dict.fromkeys(goal.name for goal in goals))
     mapping = {(goal.account, goal.external_id): goal.name for goal in goals}
     metric = "goal_users" if page == "unique-conversions" else "goal_reaches"
     denominator_metric = "users" if page == "unique-conversions" else "visits"

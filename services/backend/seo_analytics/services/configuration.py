@@ -67,7 +67,7 @@ def build_configuration_workbook(kind):
         headers = ["goal_id", "Наименование для отражения", "Кабинет"]
         upload.append(headers)
         actual.append(headers)
-        for goal in SeoGoal.objects.filter(is_active=True, is_available=True).order_by("position", "id"):
+        for goal in SeoGoal.objects.filter(is_active=True).order_by("position", "id"):
             actual.append([goal.external_id, _excel_safe(goal.name), ACCOUNT_LABELS[goal.account]])
         widths = {"A": 18, "B": 42, "C": 20}
         account_column = "C"
@@ -166,6 +166,24 @@ def _read_masks(sheet):
     return values
 
 
+def has_goal_history(account, external_id):
+    from analytics.clickhouse.client import get_clickhouse_client
+    from context_analytics.services.clickhouse import GOAL_TABLE, CRITERIA_GOAL_TABLE
+    from seo_analytics.services.clickhouse import CONVERSION_TABLE
+
+    client = get_clickhouse_client()
+    try:
+        for table in (CONVERSION_TABLE, GOAL_TABLE, CRITERIA_GOAL_TABLE):
+            if client.execute(f"EXISTS TABLE {table}")[0][0] and client.execute(
+                f"SELECT 1 FROM {table} WHERE account = %(account)s AND goal_id = %(id)s LIMIT 1",
+                {"account": account, "id": external_id},
+            ):
+                return True
+        return False
+    finally:
+        client.disconnect()
+
+
 def load_configuration(file_obj, kind):
     if kind not in {CONFIG_GOALS, CONFIG_BRANDS}:
         raise ValueError("Неизвестный тип настроек SEO.")
@@ -184,11 +202,11 @@ def load_configuration(file_obj, kind):
                 for position, (account, external_id, name) in enumerate(goals, 1):
                     goal = SeoGoal.objects.filter(account=account, external_id=external_id).first()
                     if goal is None or not goal.is_available:
-                        raise ValueError(
-                            f"Цель goal_id={external_id} не возвращена текущим каталогом Метрики. "
-                            "Она могла остаться в служебной истории, но недоступна для новой загрузки. "
-                            "Скачайте актуальный шаблон целей после обновления SEO."
-                        )
+                        if not has_goal_history(account, external_id):
+                            raise ValueError(f"Цель {external_id} не найдена ни в каталоге, ни в истории кабинета {ACCOUNT_LABELS[account]}.")
+                        if goal is None:
+                            goal = SeoGoal.objects.create(account=account, external_id=external_id,
+                                                         name=name, is_available=False)
                     goal.name = name
                     goal.is_active = True
                     goal.position = position * 10

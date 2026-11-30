@@ -48,7 +48,8 @@ class AccountConfigurationTests(TestCase):
         self.assertFalse(other.is_active)
         self.assertEqual(result["accounts"], ["market"])
 
-    def test_goal_from_other_counter_is_rejected_atomically(self):
+    @patch("seo_analytics.services.configuration.has_goal_history", return_value=False)
+    def test_goal_from_other_counter_is_rejected_atomically(self, history):
         with self.assertRaises(ValueError):
             load_configuration(workbook(
                 ["goal_id", "Наименование для отражения", "Кабинет"],
@@ -56,6 +57,16 @@ class AccountConfigurationTests(TestCase):
             ), "goals")
         self.market.refresh_from_db()
         self.assertEqual(self.market.name, "Формы с сайта")
+
+    @patch("seo_analytics.services.configuration.has_goal_history", return_value=True)
+    def test_historical_custom_goal_remains_selected_after_catalog_refresh(self, history):
+        load_configuration(workbook(["goal_id", "Наименование для отражения", "Кабинет"],
+                                    [[563080633, "Ecommerce: покупка", "Маркет"]]), "goals")
+        history.assert_called_once_with("market", 563080633)
+        sync_goal_catalog(Mock(account="market", goals=Mock(return_value=[{"id": 333, "name": "Новая"}])))
+        for context in (True, False):
+            goals = report_goals({"account": "market"}, context=context)
+            self.assertEqual([(g.external_id, g.name) for g in goals], [(563080633, "Ecommerce: покупка")])
 
     def test_duplicate_display_name_within_account_is_rejected(self):
         SeoGoal.objects.create(account="market", external_id=203, name="Другая")

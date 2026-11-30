@@ -34,7 +34,7 @@ def sync_goal_catalog(client):
             if was_created:
                 goal = SeoGoal.objects.create(
                     account=account, external_id=external_id, name=name, source_name=name,
-                    is_active=True, is_available=True, source_updated_at=now,
+                    is_active=False, is_available=True, source_updated_at=now,
                     position=position * 10, parent_external_id=parent_id,
                     nesting_level=level, goal_type=goal_type,
                 )
@@ -58,7 +58,6 @@ def sync_goal_catalog(client):
 
         SeoGoal.objects.filter(account=account).exclude(external_id__in=received_ids).update(
             is_available=False,
-            is_active=False,
         )
 
     return {
