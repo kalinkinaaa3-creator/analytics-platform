@@ -56,10 +56,13 @@ function DayTypeToggle({ value = [], onChange }) {
 function toggleSeries(setHidden, name) { setHidden((old) => { const next = new Set(old); if (next.has(name)) next.delete(name); else next.add(name); return next; }); }
 function InteractiveLegend({ hidden, setHidden, payload, preserveOrder = false }) { return <Legend payload={payload} itemSorter={preserveOrder ? () => 0 : undefined} wrapperStyle={{ cursor: "pointer" }} formatter={(value) => <span className={hidden.has(value) ? "context-legend-hidden" : ""}>{value}</span>} onClick={({ value }) => toggleSeries(setHidden, value)} />; }
 
+const metricHelp = { leads: "Количество достижений выбранной цели", returning_users: "Все посетители - Новые посетители по данным Яндекс Метрики.", ctr: "Клики / Показы × 100%", cpc: "Расход / Клики", cr: "Лиды по выбранной цели / Клики × 100%", cpl: "Расход / Лиды по выбранной цели" };
+function MetricHelp({ metric }) {
+  return <i className="context-help" tabIndex={0}>i<b role="tooltip">{metricHelp[metric]}</b></i>;
+}
 function Cards({ summary = {} }) {
   const cards = [["Показы", "impressions"], ["Клики", "clicks"], ["Расход", "cost"], ["Лиды", "leads"], ["CTR", "ctr"], ["CPC", "cpc"], ["CR", "cr"], ["CPL", "cpl"]];
-  const help = { returning_users: "Все посетители - Новые посетители по данным Яндекс Метрики.", ctr: "Клики / Показы × 100%", cpc: "Расход / Клики", cr: "Лиды по выбранным целям / Клики × 100%", cpl: "Расход / Лиды по выбранным целям" };
-  return <section className="context-kpis">{cards.map(([label, key]) => <article key={key} className={help[key] ? "context-card--has-help" : ""}><span title={help[key] ? undefined : label}>{label}{help[key] && <i className="context-help" tabIndex={0}>i<b role="tooltip">{help[key]}</b></i>}</span><strong className={key === "cost" ? "context-card-value--fit" : ""} style={key === "cost" ? { fontSize: `${cardMoneySize(summary[key])}px` } : undefined} title={key === "cost" ? wholeMoney(summary[key]) : ""}>{key === "cost" ? wholeMoney(summary[key]) : formatted(key, summary[key])}</strong></article>)}</section>;
+  return <section className="context-kpis">{cards.map(([label, key]) => <article key={key} className={metricHelp[key] ? "context-card--has-help" : ""}><span title={metricHelp[key] ? undefined : label}>{label}{metricHelp[key] && <MetricHelp metric={key} />}</span><strong className={key === "cost" ? "context-card-value--fit" : ""} style={key === "cost" ? { fontSize: `${cardMoneySize(summary[key])}px` } : undefined} title={key === "cost" ? wholeMoney(summary[key]) : ""}>{key === "cost" ? wholeMoney(summary[key]) : formatted(key, summary[key])}</strong></article>)}</section>;
 }
 
 function ChartTooltip({ active, payload = [], label, daily = false, periodEnd = "", valueFormatter = null }) {
