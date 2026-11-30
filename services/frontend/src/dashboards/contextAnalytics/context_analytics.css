@@ -856,6 +856,14 @@
 .context-kpis article:last-child .context-help:hover b,.context-kpis article:last-child .context-help:focus b {
   transform:translate(0,0)
 }
+.context-dashboard--conversions .context-kpis article:last-child .context-help b {
+  top:50%;
+  right:auto;
+  left:calc(100% + 8px);
+  width:max-content;
+  max-width:min(240px, 38vw);
+  transform:translateY(-50%);
+}
 .context-kpis span,.context-goal-cards span {
   display:block;
   margin-bottom:7px;
