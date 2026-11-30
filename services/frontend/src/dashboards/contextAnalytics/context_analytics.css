@@ -1975,3 +1975,6 @@
 }
 
 .context-dashboard--conversions .context-kpis { grid-template-columns: minmax(240px, 460px); }
+
+.context-dashboard--conversions .context-lead-table thead th:last-child .context-head-actions,
+.context-dashboard--conversions .context-lead-table thead th:last-child .context-sort { justify-content:flex-end; text-align:right; width:100%; }

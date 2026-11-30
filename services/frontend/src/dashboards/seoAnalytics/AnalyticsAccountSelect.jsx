@@ -1,17 +1,17 @@
-export function AnalyticsAccountSelect({ value = "all", onChange, seo = false }) {
-  return <label className="analytics-select"><span>Кабинет</span>
-    <select aria-label="Кабинет" value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value="all">Суммарно</option>
-      <option value="iplast">Айпласт</option>
-      <option value="market">{seo ? "СЕЛЕКТМАРКЕТ" : "Маркет"}</option>
-    </select>
-  </label>;
+import { DashboardMultiSelect } from "../../components/DashboardMultiSelect";
+
+export function AnalyticsSingleSelect({ label, options, value, onChange, emptyLabel }) {
+  const current = options.find((item) => item.id === value);
+  return <DashboardMultiSelect single label={label} options={options.map((item) => item.name)}
+    selected={current ? [current.name] : []} emptyLabel={emptyLabel}
+    onApply={([name]) => { const item = options.find((option) => option.name === name); if (item) onChange(item.id); }} />;
 }
 
-export function AnalyticsScopeNote({ account = "all", seo = false }) {
-  return <p className="analytics-scope-note">
-    {account === "all" ? <>Данные «Маркета» — с 01.09.2026; до этой даты учитывается только «Айпласт».
-      {seo && <> Посетители суммируются по счётчикам: один человек может учитываться на обоих сайтах. «Все цели (Old)» — только «Айпласт».</>}</>
-      : account === "market" ? "История «Маркета» начинается с 01.09.2026." : null}
-  </p>;
+export function AnalyticsAccountSelect({ value = "all", onChange, seo = false }) {
+  const options = [
+    { id: "all", name: "Суммарно" },
+    { id: "iplast", name: "Айпласт" },
+    { id: "market", name: seo ? "СЕЛЕКТМАРКЕТ" : "Маркет" },
+  ];
+  return <AnalyticsSingleSelect label="Кабинет" options={options} value={value} onChange={onChange} />;
 }
