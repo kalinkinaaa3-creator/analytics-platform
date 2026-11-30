@@ -1986,3 +1986,16 @@
 
 .context-dashboard--conversions .context-lead-table thead th:last-child .context-head-actions,
 .context-dashboard--conversions .context-lead-table thead th:last-child .context-sort { justify-content:flex-end; text-align:right; width:100%; }
+
+/* Wrap according to the available panel width, including beside a sidebar. */
+:root .context-dashboard .seo-filter-grid {
+  flex-wrap:wrap;
+}
+:root .context-dashboard .seo-filter-grid > .date-range-picker {
+  min-width:0;
+  max-width:100%;
+  flex:0 1 278px;
+}
+:root .context-dashboard .date-range-picker__control {
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 32px;
+}
