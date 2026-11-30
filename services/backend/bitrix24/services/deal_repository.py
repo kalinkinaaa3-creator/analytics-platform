@@ -104,7 +104,7 @@ def enrich_rows(query, refs):
         analytics_activity=KeyTransform("UF_CRM_64254B7D4853D", "raw_payload"),
     )
     rows = list(query.values("deal_id", "title", "category_id", "stage_id", "stage_semantic_id", "assigned_by_id",
-                             "lead_id", "company_id", "source_created_at", "source_updated_at", "opportunity", "currency_id", "source_id",
+                             "lead_id", "company_id", "client_name", "client_inn", "source_created_at", "source_updated_at", "opportunity", "currency_id", "source_id",
                              "analytics_return_customer", "analytics_deal_type", "analytics_activity"))
     events = histories(2, [row["deal_id"] for row in rows])
     now = timezone.now()

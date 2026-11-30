@@ -15,6 +15,7 @@ from bitrix24.services.calculators import (
 from bitrix24.services.clickhouse import sync_lead_analytics_to_clickhouse
 from bitrix24.services.client import Bitrix24Client
 from bitrix24.services.loaders import reconcile_leads_window, load_deals
+from bitrix24.services.loaders.deal_clients import refresh_deal_clients
 from bitrix24.services.reconciliation import purge_deleted_lead_derivatives, purge_deleted_deal_derivatives
 from bitrix24.services.reconciliation_periods import MOSCOW_TZ, reconciliation_windows
 from bitrix24.services.refresh import (
@@ -95,8 +96,9 @@ class Command(BaseCommand):
                 entity_type_id=1,
                 entity_ids=received_lead_ids,
             )
+            deal_client = Bitrix24Client()
             deal_run = load_deals(
-                Bitrix24Client(), mode=BitrixSyncRun.Mode.REPAIR,
+                deal_client, mode=BitrixSyncRun.Mode.REPAIR,
                 created_from=deals_created_from, created_to=created_to,
             )
             deal_purged = purge_deleted_deal_derivatives()
@@ -104,6 +106,7 @@ class Command(BaseCommand):
                 is_deleted=False, source_created_at__gte=deals_created_from,
                 source_created_at__lt=created_to, last_seen_at__gte=deal_run.started_at,
             ).values_list("deal_id", flat=True)
+            refresh_deal_clients(deal_client, deal_ids=received_deal_ids)
             rebuild_stage_intervals(entity_type_id=2, entity_ids=received_deal_ids)
             rebuild_lead_processing()
             rebuild_lead_analytics()

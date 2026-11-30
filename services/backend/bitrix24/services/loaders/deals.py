@@ -64,7 +64,7 @@ def load_deals(client, *, mode=BitrixSyncRun.Mode.INCREMENTAL,
     received = created = updated = 0
     position = None
     update_fields = tuple(f.name for f in BitrixDeal._meta.fields
-                          if f.name not in {"id", "deal_id", "date_add"})
+                          if f.name not in {"id", "deal_id", "date_add", "client_name", "client_inn"})
     try:
         for page in client.iter_pages("crm.item.list", params):
             objects = [_normalize_deal(row, timezone.now()) for row in page]

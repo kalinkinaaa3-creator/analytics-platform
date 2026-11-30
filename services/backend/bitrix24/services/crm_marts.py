@@ -29,7 +29,7 @@ COLUMNS = (
     "visit_stage_keys", "visit_days", "visit_semantics", "snapshot",
 )
 LEGACY_COLUMNS = COLUMNS
-COLUMNS = (*[column for column in COLUMNS if column not in ("entity_type", "cycle_days", "stage_days", "visit_stage_keys", "visit_days", "visit_semantics")], "category_sort", "stage_sort", "stage_semantics", "manager_tracked")
+COLUMNS = (*[column for column in COLUMNS if column not in ("entity_type", "cycle_days", "stage_days", "visit_stage_keys", "visit_days", "visit_semantics")], "category_sort", "stage_sort", "stage_semantics", "manager_tracked", "client_name", "client_inn")
 
 REF_COLUMNS = ("ref_type", "ref_key", "number_id", "name", "category_id", "sort", "semantics", "department_name", "snapshot")
 
@@ -57,7 +57,7 @@ def create_table(client, name, snapshot):
         processing_duration_days Nullable(Float64), is_return_customer Nullable(UInt8),
         deal_type_id String, deal_type_name String, activity_id String, activity_name String,
         history_missing UInt8, snapshot String,
-        category_sort Int64, stage_sort Int64, stage_semantics String, manager_tracked UInt8
+        category_sort Int64, stage_sort Int64, stage_semantics String, manager_tracked UInt8, client_name String, client_inn String
     ) ENGINE = MergeTree ORDER BY entity_id COMMENT '{snapshot}'""")
 
 
@@ -90,6 +90,7 @@ def storage_row(kind, row, snapshot, now, refs):
         "source_created_at": row.get("source_created_at"), "source_updated_at": row.get("source_updated_at"),
         "manager_id": manager_id, "assigned_by_id": row.get("assigned_by_id") or manager_id,
         "manager_name": row.get("manager_name") or "", "department_name": row.get("department_name") or "",
+        "client_name": row.get("client_name") or "", "client_inn": row.get("client_inn") or "",
         "company_id": row.get("company_id") or 0, "category_id": row.get("category_id") or 0,
         "category_name": row.get("category_name") or "", "stage_id": row.get("stage_id") or "",
         "stage_key": row.get("stage_key") or "", "stage_name": row.get("stage_name") or "",
@@ -191,6 +192,14 @@ class MartReader:
             self.snapshot = metadata[1]
             if not self.snapshot:
                 raise MartUnavailable("CRM ClickHouse snapshot is not published")
+
+    @cached_property
+    def has_client_columns(self):
+        database, table = self.table.split(".", 1)
+        return self.client.execute(
+            "SELECT count() FROM system.columns WHERE database = %(db)s AND table = %(table)s "
+            "AND name IN ('client_name', 'client_inn')", {"db": database, "table": table},
+        )[0][0] == 2
 
     @cached_property
     def refs(self):

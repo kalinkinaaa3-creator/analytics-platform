@@ -44,7 +44,7 @@ class DealRequest(serializers.Serializer):
     period = serializers.DateField(allow_null=True, default=None)
     page = serializers.IntegerField(min_value=1, default=1)
     page_size = serializers.IntegerField(min_value=1, max_value=200, default=50)
-    sort_by = serializers.ChoiceField(choices=("deal_id", "lead_id", "title", "is_return_customer", "deal_type_name", "manager_name", "department_name", "category_name", "stage_name", "source_name", "activity_name", "amount", "source_created_at", "speed_calculated_at", "processing_duration_days"), default="source_created_at")
+    sort_by = serializers.ChoiceField(choices=("deal_id", "lead_id", "title", "client_name", "client_inn", "is_return_customer", "deal_type_name", "manager_name", "department_name", "category_name", "stage_name", "source_name", "activity_name", "amount", "source_created_at", "speed_calculated_at", "processing_duration_days"), default="source_created_at")
     sort_direction = serializers.ChoiceField(choices=("asc", "desc"), default="desc")
 
     def validate(self, attrs):
@@ -124,6 +124,7 @@ def rows_for(section, data, filters):
 
 DEAL_EXPORT_COLUMNS = [
     ("deal_id", "ID сделки"), ("lead_id", "ID лида"), ("title", "Наименование сделки"),
+    ("client_name", "Название клиента"), ("client_inn", "ИНН"),
     ("is_return_customer", "Повторная сделка"),
     ("manager_name", "Менеджер"), ("department_name", "Подразделение"),
     ("category_name", "Воронка"), ("stage_name", "Стадия"), ("source_name", "Источник"),

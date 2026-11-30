@@ -34,7 +34,7 @@ DIMENSIONS = {
     "loss-reasons": ("stage_key", "concat(category_name, ' · ', stage_name)"),
 }
 DETAIL_FIELDS = (
-    "entity_id", "lead_id", "title", "is_return_customer", "deal_type_name",
+    "entity_id", "lead_id", "title", "client_name", "client_inn", "is_return_customer", "deal_type_name",
     "manager_id", "manager_name", "department_name", "category_name", "stage_name",
     "source_name", "activity_name", "source_created_at", "speed_calculated_at",
     "amount", "processing_duration_days",
@@ -187,7 +187,10 @@ class DealDashboardQuery:
             args["sort_tracked"] = tuple(filters["tracked_manager_ids"]) or (-1,)
             args["sort_untracked"] = UNTRACKED_DEPARTMENT_NAME
         direction = "DESC" if filters["sort_direction"] == "desc" else "ASC"
-        sql = f"""SELECT {', '.join(DETAIL_FIELDS)} FROM {self.mart.table} AS d
+        fields = DETAIL_FIELDS
+        if not self.mart.has_client_columns:
+            fields = [f"'' AS {key}" if key in ("client_name", "client_inn") else key for key in fields]
+        sql = f"""SELECT {', '.join(fields)} FROM {self.mart.table} AS d
                   WHERE {' AND '.join(parts)}
                   ORDER BY {order} {direction} NULLS LAST, entity_id ASC"""
         if limit is not None:

@@ -125,6 +125,8 @@ class BitrixDeal(BitrixRawBase):
     stage_semantic_id = models.CharField(max_length=32, blank=True, default="")
     assigned_by_id = models.BigIntegerField(null=True, blank=True, db_index=True)
     lead_id = models.BigIntegerField(null=True, blank=True, db_index=True)
+    client_name = models.TextField(blank=True, default="")
+    client_inn = models.TextField(blank=True, default="")
     company_id = models.BigIntegerField(null=True, blank=True)
     contact_id = models.BigIntegerField(null=True, blank=True)
     contact_ids = models.JSONField(default=list, blank=True)
