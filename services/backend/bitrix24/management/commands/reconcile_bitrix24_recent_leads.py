@@ -106,7 +106,7 @@ class Command(BaseCommand):
                 is_deleted=False, source_created_at__gte=deals_created_from,
                 source_created_at__lt=created_to, last_seen_at__gte=deal_run.started_at,
             ).values_list("deal_id", flat=True)
-            refresh_deal_clients(deal_client, deal_ids=received_deal_ids)
+            refresh_deal_clients(deal_client)
             rebuild_stage_intervals(entity_type_id=2, entity_ids=received_deal_ids)
             rebuild_lead_processing()
             rebuild_lead_analytics()

@@ -9,6 +9,7 @@ from bitrix24.services.sync_state import (
     BitrixSyncStats, start_sync, finish_sync, fail_sync, get_incremental_from,
 )
 from .common import as_bool, as_datetime, as_decimal, as_int, text
+from .deal_clients import refresh_deal_clients
 from .references import _upsert_page, load_crm_dictionaries
 
 
@@ -35,7 +36,7 @@ def _normalize_deal(row, seen_at):
 
 def load_deals(client, *, mode=BitrixSyncRun.Mode.INCREMENTAL,
                date_from=None, date_to=None, created_from=None, created_to=None,
-               overlap=timedelta(minutes=10)):
+               overlap=timedelta(minutes=10), refresh_clients=False):
     if mode not in BitrixSyncRun.Mode.values:
         raise ValueError("Unsupported deal loading mode")
     repair = mode == BitrixSyncRun.Mode.REPAIR
@@ -63,6 +64,7 @@ def load_deals(client, *, mode=BitrixSyncRun.Mode.INCREMENTAL,
     run = start_sync("deals", mode, source_updated_from=date_from)
     received = created = updated = 0
     position = None
+    received_ids = set()
     update_fields = tuple(f.name for f in BitrixDeal._meta.fields
                           if f.name not in {"id", "deal_id", "date_add", "client_name", "client_inn"})
     try:
@@ -73,6 +75,8 @@ def load_deals(client, *, mode=BitrixSyncRun.Mode.INCREMENTAL,
             created += new
             updated += changed
             for item in objects:
+                if refresh_clients:
+                    received_ids.add(item.deal_id)
                 candidate = (item.source_updated_at, item.deal_id)
                 position = max(position, candidate) if position else candidate
         deactivated = 0
@@ -90,6 +94,8 @@ def load_deals(client, *, mode=BitrixSyncRun.Mode.INCREMENTAL,
             deactivated = window.filter(
                 Q(last_seen_at__lt=run.started_at) | Q(last_seen_at__isnull=True)
             ).update(is_deleted=True)
+        if refresh_clients and received_ids:
+            refresh_deal_clients(client, deal_ids=received_ids)
         cursor = dict(last_source_updated_at=position[0], last_source_id=position[1]) if position and not repair else {}
         finish_sync(run, stats=BitrixSyncStats(received, created, updated, deactivated), **cursor)
         return run

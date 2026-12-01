@@ -6,7 +6,6 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from bitrix24.models import BitrixSyncRun
-from bitrix24.services.loaders.deal_clients import refresh_deal_clients
 from bitrix24.services.calculators import (
     rebuild_lead_analytics,
     rebuild_lead_processing,
@@ -70,8 +69,7 @@ class Command(BaseCommand):
                 load_deal_categories(client)
                 load_deal_stages(client)
                 load_crm_fields(client, entity_type_id=2)
-                load_deals(client)
-                refresh_deal_clients(client)
+                load_deals(client, refresh_clients=True)
                 load_stage_history(client, entity_type_id=2)
             rebuild_stage_intervals(entity_type_id=1)
             rebuild_stage_intervals(entity_type_id=2)
