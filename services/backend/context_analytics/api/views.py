@@ -47,7 +47,11 @@ class ReportView(AccessMixin, APIView):
     def get(self, request, page):
         if page == "calltouch":
             from context_analytics.services.calltouch_report import report
-            return Response(report(request.query_params, seo=False))
+            data = report(request.query_params, seo=False)
+            if request.query_params.get("download") == "xlsx":
+                from context_analytics.services.calltouch_export import export_table
+                return export_table(data, seo=False)
+            return Response(data)
         if page not in SUPPORTED_PAGES:
             raise NotFound("Раздел отчёта не найден.")
         try:

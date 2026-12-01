@@ -15,6 +15,9 @@ from context_analytics.services.calltouch_report import report
 
 class CalltouchTest(TestCase):
     def setUp(self):
+        names = patch("context_analytics.services.calltouch_report.direct_group_names", return_value={})
+        self.group_names = names.start()
+        self.addCleanup(names.stop)
         env = patch.dict(os.environ, CALLTOUCH_IPLAST_SITE_ID="17", CALLTOUCH_IPLAST_API_TOKEN="test")
         env.start()
         self.addCleanup(env.stop)
@@ -105,6 +108,29 @@ class CalltouchTest(TestCase):
         self.assertEqual(filtered["dimensions"]["landing"][0]["orders"], 1)
         self.assertEqual(sum(point["sources"].get("Google", {}).get("orders", 0)
                              for point in filtered["series"]), 1)
+
+    def test_group_filters_and_table_exports(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        from context_analytics.services.calltouch_export import export_table
+
+        self.group_names.return_value = {("42", "8"): "Поддоны", ("42", "9"): "Ящики"}
+        orders = [dict(self.order, orderId=i, visit=dict(self.visit, medium="cpc",
+                       yandexDirect={"campaignId": 42, "adGroupId": i})) for i in (8, 9)]
+        orders.append(self.order)
+        with patch.object(calltouch, "fetch_page", side_effect=lambda url, params, journal:
+            {"recordsTotal": len(orders), "records": orders} if journal == "orders"
+            else {"recordsTotal": 0, "records": []}):
+            self.replay()
+        result = report({"campaigns": ["42"], "groups": ["Поддоны"]}, False)
+        self.assertEqual(result["ad_groups"], ["Поддоны", "Ящики"])
+        self.assertEqual(result["total"]["orders"], 1)
+        for seo, data in [(False, result), (True, report({}, True))]:
+            book = load_workbook(BytesIO(export_table(data, seo).content))
+            rows = list(book.active.values)
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[1][-4:], (1, 12.34, 1, 12.34))
+            self.assertEqual(rows[1][:-5], ("https://example.test/a",) if seo else ("42", "Поддоны"))
 
     def test_partial_orders_page_rolls_back_calls_and_cursor(self):
         def partial(url, query, journal):

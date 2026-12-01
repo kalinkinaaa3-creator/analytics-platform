@@ -1,3 +1,4 @@
+import { LoadingBlock } from "../ReportLoadingBlock";
 import { sortRows, SortHeader } from "./TableSorting";
 import { CalltouchReport } from "../CalltouchReport";
 import { cloneElement, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -48,7 +49,6 @@ function Toast({ message, type, close }) {
   return message ? <div className="seo-toast-stack"><div className={`seo-toast seo-toast--${type}`} role={type === "error" ? "alert" : "status"}><span>{message}</span><button type="button" onClick={close}>×</button></div></div> : null;
 }
 
-function LoadingBlock() { return <div className="global-spinner-overlay show"><div className="spinner-container"><div className="infinite-spinner" /><div className="spinner-text">Загрузка данных...</div></div></div>; }
 
 function DayTypeToggle({ value = [], onChange }) {
   const toggle = (key) => { const selected = new Set(value); if (selected.has(key)) { if (selected.size > 1) selected.delete(key); } else selected.add(key); onChange(["workdays", "weekends"].filter((item) => selected.has(item))); };

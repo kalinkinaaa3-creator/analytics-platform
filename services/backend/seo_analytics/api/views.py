@@ -69,7 +69,11 @@ class SeoReportView(SeoAccessMixin, APIView):
     def get(self, request, page):
         if page == "calltouch":
             from context_analytics.services.calltouch_report import report
-            return Response(report(request.query_params, seo=True))
+            data = report(request.query_params, seo=True)
+            if request.query_params.get("download") == "xlsx":
+                from context_analytics.services.calltouch_export import export_table
+                return export_table(data, seo=True)
+            return Response(data)
         filters = normalize_query(request.query_params)
         return Response(get_report(_page(page), filters))
 

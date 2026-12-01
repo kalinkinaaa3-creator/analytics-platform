@@ -1,7 +1,8 @@
 import os
 import hashlib
 import json
-from collections import defaultdict
+import logging
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -11,6 +12,31 @@ from rest_framework.exceptions import ValidationError
 
 from context_analytics.models import CalltouchEvent, CalltouchSync, ContextCampaign
 from .calltouch import START, today
+from .clickhouse import PERFORMANCE_TABLE
+from analytics.clickhouse.client import get_clickhouse_client
+from clickhouse_driver.errors import Error as ClickHouseError
+
+
+def direct_group_names():
+    key = "ct:iplast:direct-group-names:v1"
+    names = cache.get(key)
+    if names is not None:
+        return names
+    client = get_clickhouse_client()
+    try:
+        rows = client.execute(f"""SELECT campaign_id, ad_group_id, argMax(ad_group_name, date)
+            FROM {PERFORMANCE_TABLE}
+            WHERE account = 'iplast' AND ad_group_name != '' GROUP BY campaign_id, ad_group_id""")
+    except (ClickHouseError, OSError):
+        logging.getLogger(__name__).warning("Calltouch: group names unavailable", exc_info=True)
+        return {}
+    finally:
+        client.disconnect()
+    duplicates = Counter((campaign, name) for campaign, _, name in rows)
+    names = {(str(campaign), str(group)): (f"{name} ({group})" if duplicates[campaign, name] > 1 else name)
+             for campaign, group, name in rows}
+    cache.set(key, names, 900)
+    return names
 
 
 def metrics():
@@ -24,7 +50,11 @@ def report(params, seo):
     except ValueError:
         raise ValidationError("Некорректный период.")
     grain = params.get("grain", "month")
-    selected = set(params.getlist("sources") if hasattr(params, "getlist") else params.get("sources", []))
+    def selection(field):
+        return set(params.getlist(field) if hasattr(params, "getlist") else params.get(field, []))
+    selected = selection("sources")
+    chosen_campaigns = selection("campaigns")
+    chosen_groups = selection("groups")
     if end < start or grain not in (("year", "month") if seo else ("year", "month", "day")):
         raise ValidationError("Некорректный период или детализация.")
     site = os.getenv("CALLTOUCH_IPLAST_SITE_ID", "").strip()
@@ -42,8 +72,8 @@ def report(params, seo):
         raise ValidationError("ID проекта в контейнере Django не совпадает с загруженным проектом Calltouch.")
     key = None
     if state and state.updated_at:
-        scope = hashlib.sha256(json.dumps(sorted(selected)).encode()).hexdigest()
-        key = f"ct:report:v2:{site}:{state.updated_at.isoformat()}:{int(seo)}:{start}:{end}:{grain}:{scope}"
+        scope = hashlib.sha256(json.dumps([sorted(items) for items in (selected, chosen_campaigns, chosen_groups)]).encode()).hexdigest()
+        key = f"ct:report:v3:{site}:{state.updated_at.isoformat()}:{int(seo)}:{start}:{end}:{grain}:{scope}"
         cached = cache.get(key)
         if cached is not None:
             return cached
@@ -55,6 +85,9 @@ def report(params, seo):
     events = CalltouchEvent.objects.filter(site=site, medium="organic" if seo else "cpc",
         session_day__range=(start, end), deleted=False)
     options = set()
+    campaign_options = set()
+    group_options = set()
+    names = None
     for event in events.iterator():
         dims = event.dimensions
         engine = {"yandex": "Яндекс", "google": "Google"}.get(dims["source"].lower(), "Прочие") if seo else dims["source"]
@@ -70,10 +103,21 @@ def report(params, seo):
         else:
             source = "Контекстная реклама"
             campaign = dims["campaign"]
+            group = dims["group"]
+            if campaign.isdecimal() and group.isdecimal() and engine.lower() in ("yandex", "ya"):
+                if names is None:
+                    names = direct_group_names()
+                group = names.get((campaign, group), group)
             if campaign.isdecimal() and int(campaign) in campaigns:
                 campaign = f"{campaigns[int(campaign)]} ({campaign})"
+            campaign_options.add(campaign)
+            if chosen_campaigns and campaign not in chosen_campaigns:
+                continue
+            group_options.add(group)
+            if chosen_groups and group not in chosen_groups:
+                continue
             targets.extend([buckets["device"][dims["device"]], buckets["campaign"][campaign],
-                            groups[campaign][dims["group"]]])
+                            groups[campaign][group]])
         targets.append(series[period][source])
         for bucket in targets:
             if event.journal == "calls":
@@ -106,6 +150,7 @@ def report(params, seo):
                 key=lambda pair: (-pair[1]["calls"], -pair[1]["orders"], pair[0]))]
 
     result = {"updated": state.updated_at if state else None, "total": total, "sources": sorted(options),
+            "campaigns": sorted(campaign_options), "ad_groups": sorted(group_options),
             "dimensions": {key: rows(value) for key, value in buckets.items()},
             "groups": {key: rows(value) for key, value in groups.items()},
             "series": [{"period": key, "sources": value} for key, value in sorted(series.items())]}

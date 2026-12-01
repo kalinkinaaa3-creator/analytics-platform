@@ -1,3 +1,4 @@
+import { LoadingBlock } from "../ReportLoadingBlock";
 import { COLORS, COLOR_MAP, number, percent, engineName, periodLabel, monthAxisTicks, toggleSeries, InteractiveLegend, ChartTooltip, SmartLineLabel, SafeChartContainer, SeriesChart, RegionPie } from "./SeoCharts";
 import { CalltouchReport } from "../CalltouchReport";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -61,7 +62,6 @@ function SeoFilter({ label, options, selected, onApply }) {
 }
 
 
-function LoadingBlock() { return <div className="global-spinner-overlay show"><div className="spinner-container"><div className="infinite-spinner" /><div className="spinner-text">Загрузка данных...</div></div></div>; }
 
 
 function seoMessageText(value, fallback = "Произошла ошибка.") {
