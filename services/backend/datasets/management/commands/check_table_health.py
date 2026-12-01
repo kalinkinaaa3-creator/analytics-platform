@@ -1,4 +1,6 @@
 import logging
+import os
+from zoneinfo import ZoneInfo
 from datetime import date, timedelta
 
 from django.core.management.base import BaseCommand
@@ -944,6 +946,34 @@ def check_lead_generation_mart_health(today, problems, ok):
         ok.append(name)
 
 
+def check_calltouch_health(cursor, now, problems):
+    from context_analytics.models import CalltouchSync, CalltouchEvent
+    from django.db.models import Count
+
+    local = now.astimezone(ZoneInfo("Europe/Moscow"))
+    today = local.date()
+    name = "Calltouch · Айпласт"
+    site = os.getenv("CALLTOUCH_IPLAST_SITE_ID", "").strip()
+    if not site.isdecimal():
+        problems.append(f"{name}: не задан корректный CALLTOUCH_IPLAST_SITE_ID.")
+        return ""
+    for model in (CalltouchSync, CalltouchEvent):
+        if not table_exists(cursor, model._meta.db_table):
+            problems.append(f"{name}: отсутствует таблица {model._meta.db_table}.")
+            return ""
+    state = CalltouchSync.objects.filter(site=site).first()
+    expected = today if (local.hour, local.minute) >= (7, 20) else today - timedelta(days=1)
+    if not state or not state.through:
+        problems.append(f"{name}: нет подтверждения загрузки журналов.")
+    elif state.through < expected:
+        problems.append(f"{name}: данные обработаны по {state.through}, ожидалось по {expected}.")
+    counts = dict(CalltouchEvent.objects.filter(site=site, deleted=False)
+                  .values_list("journal").annotate(total=Count("pk")))
+    through = state.through if state and state.through else "—"
+    return (f"{name}: данные по {through}. "
+            f"В базе звонков: {counts.get('calls', 0)}, сделок: {counts.get('orders', 0)}.")
+
+
 class Command(BaseCommand):
     help = "Check freshness and data availability for analytics tables"
 
@@ -958,6 +988,7 @@ class Command(BaseCommand):
         ok = []
 
         with connection.cursor() as cursor:
+            calltouch = check_calltouch_health(cursor, timezone.now(), problems)
             for check in TABLE_CHECKS:
                 name = check["name"]
                 table = check["table"]
@@ -1117,6 +1148,8 @@ class Command(BaseCommand):
                 + "\n".join(f"- {problem}" for problem in problems)
             )
 
+            if calltouch:
+                message += "\n" + calltouch
             logger.warning(message)
             send_bitrix_message(
                 message,
@@ -1131,6 +1164,8 @@ class Command(BaseCommand):
                 "Проверка завершена: по настроенным таблицам критичных проблем не найдено."
             )
 
+            if calltouch:
+                message += "\n" + calltouch
             logger.info(message)
             send_bitrix_message(
                 message,
