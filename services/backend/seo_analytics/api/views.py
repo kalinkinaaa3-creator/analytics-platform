@@ -65,6 +65,9 @@ class SeoFilterOptionsView(SeoAccessMixin, APIView):
 
 class SeoReportView(SeoAccessMixin, APIView):
     def get(self, request, page):
+        if page == "calltouch":
+            from context_analytics.services.calltouch_report import report
+            return Response(report(request.query_params, seo=True))
         filters = normalize_query(request.query_params)
         return Response(get_report(_page(page), filters))
 

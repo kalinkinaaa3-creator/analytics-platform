@@ -3,25 +3,9 @@ from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-import requests
 from django.core.management.base import BaseCommand, CommandError
 
-
-def fetch_page(url, params, journal):
-    try:
-        response = requests.get(url, params=params, timeout=30, allow_redirects=False)
-    except requests.RequestException:
-        raise CommandError(f"{journal}: Calltouch connection failed.") from None
-    if response.status_code != 200:
-        raise CommandError(f"{journal}: Calltouch HTTP {response.status_code}.")
-    try:
-        data = response.json(parse_float=Decimal)
-        total = data["recordsTotal"]
-        if type(total) is not int or total < 0:
-            raise ValueError
-    except (KeyError, ValueError, TypeError):
-        raise CommandError(f"{journal}: unexpected Calltouch response.") from None
-    return data
+from context_analytics.services.calltouch_client import fetch_page
 
 
 def summarize(stats, journal, row):

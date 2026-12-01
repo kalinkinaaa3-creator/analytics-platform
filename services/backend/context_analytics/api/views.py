@@ -43,6 +43,9 @@ class FilterOptionsView(AccessMixin, APIView):
 
 class ReportView(AccessMixin, APIView):
     def get(self, request, page):
+        if page == "calltouch":
+            from context_analytics.services.calltouch_report import report
+            return Response(report(request.query_params, seo=False))
         if page not in SUPPORTED_PAGES:
             raise NotFound("Раздел отчёта не найден.")
         try:
