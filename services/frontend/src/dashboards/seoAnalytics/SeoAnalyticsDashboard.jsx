@@ -1,3 +1,4 @@
+import { FloatingHelp } from "../FloatingHelp";
 import { LoadingBlock } from "../ReportLoadingBlock";
 import { COLORS, COLOR_MAP, number, percent, engineName, periodLabel, monthAxisTicks, toggleSeries, InteractiveLegend, ChartTooltip, SmartLineLabel, SafeChartContainer, SeriesChart, RegionPie } from "./SeoCharts";
 import { GoalName } from "../GoalName";
@@ -100,20 +101,7 @@ function SeoToastStack({ error, notice, warnings = [], clearError, clearNotice }
 }
 
 
-function FloatingHelp({ children, label = "Пояснение расчёта" }) {
-  const anchorRef = useRef(null);
-  const [position, setPosition] = useState(null);
-  const open = () => {
-    const bounds = anchorRef.current?.getBoundingClientRect();
-    if (!bounds) return;
-    const width = Math.min(310, window.innerWidth - 24);
-    const left = Math.max(12, Math.min(bounds.left + bounds.width / 2 - width / 2, window.innerWidth - width - 12));
-    const above = bounds.top > 180;
-    setPosition({ left, width, top: above ? bounds.top - 10 : bounds.bottom + 10, above });
-  };
-  const close = () => setPosition(null);
-  return <><span ref={anchorRef} className="seo-floating-help" tabIndex={0} role="button" aria-label={label} onClick={(event) => event.stopPropagation()} onMouseEnter={open} onMouseLeave={close} onFocus={open} onBlur={close}>i</span>{position && createPortal(<span className={`seo-floating-help-tooltip${position.above ? " is-above" : ""}`} role="tooltip" style={{ left:position.left, top:position.top, width:position.width }}>{children}</span>, document.body)}</>;
-}
+
 
 
 function LandingTrack({ url, visits, share, maximum }) {
@@ -409,6 +397,6 @@ export function SeoAnalyticsDashboard({ dashboard }) {
   return <main className="seo-dashboard">
     <section ref={menuRef} className={`seo-menu ${menuOpen ? "is-open" : ""}`}><div className="seo-menu-controls"><button type="button" className="seo-menu-arrow" onClick={() => movePage(-1)} title="Предыдущая вкладка" aria-label="Предыдущая вкладка">‹</button><button type="button" className="seo-menu-toggle" aria-label="Открыть меню разделов" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>⋯</button><button type="button" className="seo-menu-arrow" onClick={() => movePage(1)} title="Следующая вкладка" aria-label="Следующая вкладка">›</button></div><nav><button type="button" onClick={() => navigate("home")}>Обзор</button>{PAGE_CONFIG.map(([key, short, title]) => <button type="button" key={key} className={page === key ? "is-active" : ""} title={title} onClick={() => navigate(key)}>{short}{planned.includes(key) && <em>Скоро</em>}</button>)}</nav></section>
     {page !== "calltouch" && !planned.includes(page) && <section className="seo-page-heading"><h2>{PAGE_TITLES[page]}</h2></section>}
-    {toastStack}{page === "calltouch" ? <CalltouchReport seo /> : planned.includes(page) ? <section className="seo-planned-empty" /> : <><section className="seo-filters"><div className="seo-toolbar"><button type="button" className={exporting ? "is-loading" : ""} disabled={exporting} aria-busy={exporting} onClick={exportReport}>{exporting ? "Экспорт..." : "Экспорт"}</button><button type="button" disabled={refreshState.running} title={`Данные актуальны на: ${lastUpdated}`} onClick={refresh}>{refreshState.running ? "Обновление…" : "Обновить"}</button><button type="button" onClick={() => update(defaultFilters())}>Очистить</button></div><div className="seo-filter-grid"><AnalyticsAccountSelect seo value={filters.account} onChange={(account) => { update({ ...defaultFilters(), account }); setReport(null); }} />{filterSet.map((key) => <SeoFilter key={key} label={labels[key]} options={option(optionKeys[key])} selected={filters[key] || []} onApply={(value) => update({ [key]: value })} />)}<SeoMonthRangePicker start={filters.date_from} end={filters.date_to} minMonth={optionsState.options?.data_range?.min_month || "2022-01-01"} maxMonth={refreshState.running ? defaultFilters().date_to : optionsState.options?.data_range?.max_month || defaultFilters().date_to} resetRange={{ start: defaultFilters().date_from, end: defaultFilters().date_to }} onChange={({ start, end }) => update({ date_from: start, date_to: end })} /></div></section>{loading ? <LoadingBlock /> : <ReportContent page={page} report={report || {}} filters={filters} onLandingLimitChange={(value) => update({ landing_limit: value })} />}</>}
+    {toastStack}{page === "calltouch" ? <CalltouchReport seo /> : planned.includes(page) ? <section className="seo-planned-empty" /> : <><section className="seo-filters"><div className="seo-toolbar"><button type="button" className={exporting ? "is-loading" : ""} disabled={exporting} aria-busy={exporting} onClick={exportReport}>{exporting ? "Экспорт..." : "Экспорт"}</button><button type="button" disabled={refreshState.running} title={`Данные актуальны на: ${lastUpdated}`} onClick={refresh}>{refreshState.running ? "Обновление…" : "Обновить"}</button><button type="button" onClick={() => update(defaultFilters())}>Очистить</button></div><div className="seo-filter-grid"><AnalyticsAccountSelect value={filters.account} onChange={(account) => { update({ ...defaultFilters(), account }); setReport(null); }} />{filterSet.map((key) => <SeoFilter key={key} label={labels[key]} options={option(optionKeys[key])} selected={filters[key] || []} onApply={(value) => update({ [key]: value })} />)}<SeoMonthRangePicker start={filters.date_from} end={filters.date_to} minMonth={optionsState.options?.data_range?.min_month || "2022-01-01"} maxMonth={refreshState.running ? defaultFilters().date_to : optionsState.options?.data_range?.max_month || defaultFilters().date_to} resetRange={{ start: defaultFilters().date_from, end: defaultFilters().date_to }} onChange={({ start, end }) => update({ date_from: start, date_to: end })} /></div></section>{loading ? <LoadingBlock /> : <ReportContent page={page} report={report || {}} filters={filters} onLandingLimitChange={(value) => update({ landing_limit: value })} />}</>}
   </main>;
 }

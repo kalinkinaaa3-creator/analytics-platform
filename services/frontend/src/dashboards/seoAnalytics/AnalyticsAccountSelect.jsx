@@ -7,10 +7,10 @@ export function AnalyticsSingleSelect({ label, options, value, onChange, emptyLa
     onApply={([name]) => { const item = options.find((option) => option.name === name); if (item) onChange(item.id); }} />;
 }
 
-export function AnalyticsAccountSelect({ value = "all", onChange, seo = false }) {
+export function AnalyticsAccountSelect({ value = "all", onChange }) {
   const options = [
     { id: "iplast", name: "Айпласт" },
-    { id: "market", name: seo ? "Селектмаркет" : "Маркет" },
+    { id: "market", name: "Селектмаркет" },
   ];
   const selected = options.filter((item) => item.id === value).map((item) => item.name);
   return <DashboardMultiSelect label="Кабинет" options={options.map((item) => item.name)} selected={selected} onApply={(names) => onChange(names.length === 1 ? options.find((item) => item.name === names[0]).id : "all")} />;

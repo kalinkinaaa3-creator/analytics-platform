@@ -76,7 +76,7 @@ def report(params, seo):
     key = None
     if state and state.updated_at:
         scope = hashlib.sha256(json.dumps([sorted(items) for items in (selected, raw_sources, cities, chosen_campaigns, chosen_groups, day_types)]).encode()).hexdigest()
-        key = f"ct:report:v3:{site}:{state.updated_at.isoformat()}:{int(seo)}:{start}:{end}:{grain}:{scope}"
+        key = f"ct:report:v4:{site}:{state.updated_at.isoformat()}:{int(seo)}:{start}:{end}:{grain}:{scope}"
         cached = cache.get(key)
         if cached is not None:
             return cached
@@ -94,7 +94,7 @@ def report(params, seo):
     campaign_options = set()
     group_options = set()
     raw_source_options = set()
-    city_options = set()
+    city_calls = Counter()
     names = None
     for event in events.iterator():
         dims = event.dimensions
@@ -108,7 +108,7 @@ def report(params, seo):
             raw_source_options.add(dims["source"])
             if raw_sources and dims["source"] not in raw_sources:
                 continue
-            city_options.add(dims["city"])
+            city_calls[dims["city"]] += int(event.journal == "calls")
             if cities and dims["city"] not in cities:
                 continue
             source = engine
@@ -166,7 +166,7 @@ def report(params, seo):
 
     result = {"updated": state.updated_at if state else None, "total": total, "sources": sorted(options),
             "campaigns": sorted(campaign_options), "ad_groups": sorted(group_options),
-            "raw_sources": sorted(raw_source_options), "cities": sorted(city_options),
+            "raw_sources": sorted(raw_source_options), "cities": sorted(city_calls, key=lambda city: (-city_calls[city], city)),
             "dimensions": {key: rows(value) for key, value in buckets.items()},
             "groups": {key: rows(value) for key, value in groups.items()},
             "series": [{"period": key, "sources": value} for key, value in sorted(series.items())]}

@@ -1,3 +1,4 @@
+import { FloatingHelp } from "./FloatingHelp";
 import { Fragment, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { LoadingBlock } from "./ReportLoadingBlock";
@@ -156,7 +157,7 @@ export function CalltouchReport({ seo = false }) {
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow",
   }) : "–";
   const channelHint = "Используемый канал: " + (seo ? "organic" : "cpc");
-  return <><section className="seo-page-heading"><h2>Данные Calltouch <span className="ct-channel-help" tabIndex={0} aria-label={channelHint}>ⓘ<span role="tooltip">{channelHint}</span></span></h2></section>
+  return <><section className="seo-page-heading"><h2>Данные Calltouch <FloatingHelp label={channelHint}>{channelHint}</FloatingHelp></h2></section>
     <section className="seo-filters ct-filters" data-last-updated={data?.updated || ""}><div className="seo-toolbar">
     <button type="button" disabled={!data?.updated || exporting} onClick={download}>{exporting ? "Экспорт…" : "Экспорт"}</button>
     <button type="button" disabled={launching || running} title={data?.updated ? `Данные актуальны на: ${updated} МСК` : "Данные ещё не обновлялись"} onClick={refresh}>
