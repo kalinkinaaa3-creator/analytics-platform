@@ -1,7 +1,11 @@
 from django.db.models import Q
 
 from seo_analytics.models import SeoGoal
-from seo_analytics.services.accounts import GOAL_NAMES, selected_accounts
+from seo_analytics.services.accounts import DISPLAY_ACCOUNT_LABELS, GOAL_NAMES, selected_accounts
+
+
+def goal_label(goal):
+    return f"{goal.name} · {DISPLAY_ACCOUNT_LABELS[goal.account]}"
 
 
 def configured_goals(filters, *, context=False):
@@ -17,10 +21,10 @@ def report_goals(filters, *, context=False):
     if context:
         names = filters.get("goals") or ([filters["goal"]] if filters.get("goal") else [])
         if names:
-            return [goal for goal in goals if goal.name in names]
+            return [goal for goal in goals if goal_label(goal) in names or goal.name in names]
     return goals
 
 
 def goal_options(filters):
-    names = configured_goals(filters, context=True).values_list("name", flat=True)
+    names = (goal_label(goal) for goal in configured_goals(filters, context=True))
     return [{"id": name, "name": name} for name in dict.fromkeys(names)]

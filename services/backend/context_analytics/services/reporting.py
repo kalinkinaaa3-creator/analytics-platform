@@ -14,11 +14,11 @@ from context_analytics.services.clickhouse import (
 )
 from seo_analytics.models import SeoGoal
 from seo_analytics.services.accounts import selected_accounts, validate_account, GOAL_NAMES, ACCOUNT_LABELS
-from seo_analytics.services.report_goals import report_goals, goal_options
+from seo_analytics.services.report_goals import goal_label, report_goals, goal_options
 
 
 SUPPORTED_PAGES = {"summary", "weekly", "conversions", "criteria", "demography", "devices"}
-CACHE_VERSION = "v14"
+CACHE_VERSION = "v15"
 
 
 def normalize_query(params):
@@ -241,7 +241,7 @@ def _breakdown(ch, filters, dimensions):
 
 def _goal_counts(ch, filters, dimensions):
     where, params, configured = _goal_where(filters)
-    names = {(g.account, g.external_id): g.name for g in configured}
+    names = {(g.account, g.external_id): goal_label(g) for g in configured}
     counts = {}
     for *key, account, goal_id, value in ch.execute(
         f"SELECT {dimensions},account,goal_id,sum(conversions) FROM {GOAL_TABLE} "

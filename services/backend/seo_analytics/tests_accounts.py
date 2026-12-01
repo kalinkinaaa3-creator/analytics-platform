@@ -41,7 +41,7 @@ class AccountConfigurationTests(TestCase):
         other = SeoGoal.objects.create(account="market", external_id=203, name="Другая")
         result = load_configuration(workbook(
             ["goal_id", "Наименование для отражения", "Кабинет"],
-            [[202, "Формы с сайта", "Маркет"]],
+            [[202, "Формы с сайта", "Селектмаркет"]],
         ), "goals")
         self.iplast.refresh_from_db(); other.refresh_from_db()
         self.assertTrue(self.iplast.is_active)
@@ -99,7 +99,7 @@ class AccountConfigurationTests(TestCase):
                 book = load_workbook(build_configuration_workbook(kind))
                 self.assertEqual(book["Загрузка"].cell(1, column).value, "Кабинет")
                 rule = book["Загрузка"].data_validations.dataValidation[0]
-                self.assertEqual(rule.formula1, '"Айпласт,Маркет"')
+                self.assertEqual(rule.formula1, '"Айпласт,Селектмаркет"')
                 self.assertTrue(rule.showErrorMessage)
 
     def test_sync_market_does_not_deactivate_iplast_or_reset_positions(self):
@@ -133,7 +133,7 @@ class AccountConfigurationTests(TestCase):
         with self.assertRaisesRegex(ValueError, "Завершите"):
             load_configuration(workbook(["Брендовая маска", "Кабинет"], [["пласт", "Маркет"]]), "brand-masks")
 
-    def test_conversions_sum_matching_goals_and_keep_old_denominator(self):
+    def test_conversions_separate_accounts_and_keep_old_denominator(self):
         SeoGoal.objects.create(account="iplast", external_id=303, name="Все цели (Old)")
         rows = [
             [{"loaded_at": None}],
@@ -146,10 +146,11 @@ class AccountConfigurationTests(TestCase):
         with patch("seo_analytics.services.warehouse_reporting._dicts", side_effect=rows):
             report = _conversions("conversions", {"account": "all", "date_from": "2026-09-01", "date_to": "2026-09-30"})
         cards = {row["name"]: row for row in report["cards"]["goals"]}
-        self.assertEqual(cards["Формы с сайта"]["value"], 40)
-        self.assertEqual(cards["Формы с сайта"]["conversion"], 10)
-        self.assertEqual(cards["Все цели (Old)"]["denominator"], 100)
-        self.assertEqual(cards["Все цели (Old)"]["conversion"], 20)
+        self.assertEqual(cards["Формы с сайта · Айпласт"]["value"], 10)
+        self.assertEqual(cards["Формы с сайта · Селектмаркет"]["value"], 30)
+        self.assertEqual(cards["Формы с сайта · Селектмаркет"]["conversion"], 10)
+        self.assertEqual(cards["Все цели (Old) · Айпласт"]["denominator"], 100)
+        self.assertEqual(cards["Все цели (Old) · Айпласт"]["conversion"], 20)
         self.assertNotIn("total", report["cards"])
 
     def test_campaign_conversion_ratios_use_filtered_counts(self):
@@ -162,9 +163,10 @@ class AccountConfigurationTests(TestCase):
             [(1, 11, "iplast", 101, 2), (2, 22, "market", 202, 3), (1, 11, "market", 999, 4)],
         ]
         configured, goals, rows = _conversion_breakdown(client, filters)
-        self.assertEqual(len(configured), 2)
-        self.assertEqual(goals[1]["leads"], 4)
-        self.assertEqual(goals[0]["leads"], 5)
+        self.assertEqual(len(configured), 3)
+        self.assertEqual({g["name"]: g["leads"] for g in goals}, {
+            "Формы с сайта · Айпласт": 2, "Формы с сайта · Селектмаркет": 3, "Purchase · Селектмаркет": 4})
+        self.assertEqual([g.external_id for g in report_goals({"goals": ["Формы с сайта · Селектмаркет"]}, context=True)], [202])
         self.assertEqual(rows[0]["cr"], 60)
         self.assertEqual(rows[1]["cpl"], 300)
 

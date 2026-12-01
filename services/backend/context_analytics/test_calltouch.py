@@ -108,6 +108,11 @@ class CalltouchTest(TestCase):
         self.assertEqual(filtered["dimensions"]["landing"][0]["orders"], 1)
         self.assertEqual(sum(point["sources"].get("Google", {}).get("orders", 0)
                              for point in filtered["series"]), 1)
+        scoped = report({"raw_sources": ["google"], "cities": ["kazan"]}, True)
+        self.assertEqual(scoped["total"]["orders"], 1)
+        self.assertEqual(scoped["cities"], ["kazan"])
+        self.assertEqual(set(scoped["raw_sources"]), {"google", "yandex"})
+        self.assertEqual(report({"raw_sources": ["google"], "cities": ["moscow"]}, True)["total"]["orders"], 0)
 
     def test_group_filters_and_table_exports(self):
         from io import BytesIO

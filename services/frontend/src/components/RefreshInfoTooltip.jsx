@@ -34,7 +34,7 @@ export function RefreshInfoTooltip({ children, lastUpdated, averageSeconds, aver
   const tooltip = open ? createPortal(
     <aside ref={tooltipRef} className={`refresh-info-tooltip is-${position.side}`} style={{ left: position.left, top: position.top }} role="tooltip">
       <div className="refresh-info-tooltip__eyebrow">Обновление данных</div>
-      {sections ? sections.map((section, index) => <div className="refresh-info-tooltip__section" key={section.title}><span>{section.title}</span><strong>{section.content}</strong>{index < sections.length - 1 && <div className="refresh-info-tooltip__divider" />}</div>) : <>{disabledReason ? <div className="refresh-info-tooltip__warning">{disabledReason}</div> : <div className="refresh-info-tooltip__row"><span>Данные актуальны на:</span><strong>{lastUpdated || "—"}</strong></div>}<div className="refresh-info-tooltip__row"><span>Среднее время обновления:</span><strong>{duration}</strong></div><div className="refresh-info-tooltip__divider" /><div className="refresh-info-tooltip__schedule"><span>Данные обновляются:</span><strong>{schedule}</strong></div></>}
+      {sections ? sections.map((section, index) => <div className="refresh-info-tooltip__section" key={section.title}><span>{section.title}</span><strong>{section.content}</strong>{index < sections.length - 1 && <div className="refresh-info-tooltip__divider" />}</div>) : <>{disabledReason ? <div className="refresh-info-tooltip__warning">{disabledReason}</div> : <div className="refresh-info-tooltip__row"><span>Данные актуальны на:</span><strong>{lastUpdated || "–"}</strong></div>}<div className="refresh-info-tooltip__row"><span>Среднее время обновления:</span><strong>{duration}</strong></div><div className="refresh-info-tooltip__divider" /><div className="refresh-info-tooltip__schedule"><span>Данные обновляются:</span><strong>{schedule}</strong></div></>}
     </aside>,
     document.body,
   ) : null;
@@ -43,10 +43,10 @@ export function RefreshInfoTooltip({ children, lastUpdated, averageSeconds, aver
 }
 
 const DASHBOARD_INFO = [
-  [".ct-filters", { schedule: "ежедневно в 07:20 МСК. По воскресеньям в 12:20 МСК — дополнительная сверка", averageText: "—" }],
+  [".ct-filters", { schedule: "ежедневно в 07:20 МСК. По воскресеньям в 12:20 МСК – дополнительная сверка", averageText: "–" }],
   [".context-dashboard", { schedule: "ежедневно, включая субботу и воскресенье, в 06:50 МСК", endpoint: "/v1/context/refresh/state/", averageText: "ориентировочно 1–3 мин" }],
   [".seo-dashboard:not([data-dashboard-type])", { schedule: "ежедневно, включая субботу и воскресенье, в 06:40 МСК", endpoint: "/v1/seo/refresh/state/", averageText: "ориентировочно 1–3 мин" }],
-  [".crm-dashboard", { schedule: "пн–сб в 03:10 и 15:10 МСК; вс в 10:00 — дополнительная сверка за последние 14 дней", endpoint: "/v1/bitrix24/dashboard/refresh/", averageText: "ориентировочно 5–7 мин" }],
+  [".crm-dashboard", { schedule: "пн–сб в 03:10 и 15:10 МСК; вс в 10:00 – дополнительная сверка за последние 14 дней", endpoint: "/v1/bitrix24/dashboard/refresh/", averageText: "ориентировочно 5–7 мин" }],
   [".planned-sales-dashboard", { schedule: "ежедневно, включая субботу и воскресенье, в 07:30 МСК", averageText: "ориентировочно 2–5 мин" }],
   [".revenue-dashboard", { schedule: "ежедневно, включая субботу и воскресенье, в 07:30 МСК", averageText: "ориентировочно 2–5 мин" }],
   [".purchases", { schedule: "ежедневно, включая субботу и воскресенье, в 06:00 МСК", averageText: "ориентировочно 2–5 мин" }],
@@ -118,7 +118,7 @@ export function DashboardRefreshTooltips() {
       const loadedDate = loadedAt ? new Date(loadedAt) : null;
       const sourceUpdated = loadedDate && !Number.isNaN(loadedDate.getTime())
         ? loadedDate.toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }) : "";
-      const lastUpdated = disabledReason || hasNoData ? "—" : sourceUpdated || nativeTitle.replace(/^Данные актуальны на:\s*/i, "").replace(/^Данные актуальны на\s*/i, "") || "—";
+      const lastUpdated = disabledReason || hasNoData ? "–" : sourceUpdated || nativeTitle.replace(/^Данные актуальны на:\s*/i, "").replace(/^Данные актуальны на\s*/i, "") || "–";
       const cachedSeconds = info.endpoint ? cacheRef.current.get(info.endpoint) : null;
       setState({ anchor: button.getBoundingClientRect(), lastUpdated, disabledReason, ...info, averageSeconds: cachedSeconds });
       if (info.endpoint && cachedSeconds === undefined) {

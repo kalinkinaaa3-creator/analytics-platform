@@ -9,6 +9,9 @@
 }
 .ct-cards .seo-card { min-width: 0; }
 .ct-cards .seo-card > span { white-space: normal; }
+.ct-channel-help { position: relative; display: inline-flex; cursor: help; font-size: .75em; color: #647560; }
+.ct-channel-help > span { display: none; position: absolute; z-index: 20; left: 100%; top: 0; margin-left: 6px; white-space: nowrap; padding: 6px 10px; border-radius: 6px; background: #fff; box-shadow: 0 2px 8px #0003; color: #30362e; }
+.ct-channel-help:hover > span, .ct-channel-help:focus > span { display: block; }
 .seo-dashboard > .ct-cards + .calltouch-report-grid {
   flex: 1 1 0;
   display: grid;

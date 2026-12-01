@@ -16,6 +16,7 @@ const metrics = [
   ["shipped", "Отгрузки"], ["ship_revenue", "Выручка по отгрузкам"],
 ];
 const money = (key) => key === "revenue" || key === "ship_revenue";
+const wholeRubles = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
 const value = (key, n) => number.format(n) + (money(key) ? " ₽" : "");
 function Table({ title, rows = [], groups, total }) {
@@ -36,7 +37,7 @@ function Table({ title, rows = [], groups, total }) {
   function changeSort(next) { setSort(next); setPage(1); }
   const cells = (row) => metrics.map(([key]) => <td key={key} title={value(key, row[key])}>{value(key, row[key])}</td>);
   return <article className="seo-panel context-table context-tree-table ct-table"><header><h3>{title}</h3></header>
-    <div><table><thead><tr><SortHeader label={groups ? "Кампания" : "Страница входа"} sortKey="name" sort={sort} setSort={changeSort}
+    <div><table><thead><tr><SortHeader label={groups ? "Кампания" : "Адрес страницы"} sortKey="name" sort={sort} setSort={changeSort}
       master={groups && <button type="button" className="context-tree-toggle" aria-label="Раскрыть или свернуть все кампании" aria-expanded={open}
         onClick={() => toggle(visible.map((row) => row.name), open)}>{open ? "[-]" : "[+]"}</button>} />
       {groups && <th>Группа объявлений</th>}{metrics.map(([key, name]) =>
@@ -62,6 +63,10 @@ export function CalltouchReport({ seo = false }) {
   const [range, setRange] = useState(defaultRange);
   const [metric, setMetric] = useState("calls");
   const [sources, setSources] = useState([]);
+  const [rawSources, setRawSources] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [rawOptions, setRawOptions] = useState([]);
+  const [cityOptions, setCityOptions] = useState([]);
   const [campaigns, setCampaigns] = useState([]);
   const [groups, setGroups] = useState([]);
   const [dayTypes, setDayTypes] = useState(["workdays", "weekends"]);
@@ -119,20 +124,21 @@ export function CalltouchReport({ seo = false }) {
     setData(null);
     setError("");
     const get = seo ? getSeoReport : getContextReport;
-    get("calltouch", { date_from: range.start, date_to: range.end, grain: seo ? "month" : "day", sources, campaigns, groups, day_types: seo ? [] : dayTypes })
+    get("calltouch", { date_from: range.start, date_to: range.end, grain: seo ? "month" : "day", sources, raw_sources: rawSources, cities, campaigns, groups, day_types: seo ? [] : dayTypes })
       .then((result) => { if (active) {
         setData(result); setOptions(result.sources || []);
+        setRawOptions(result.raw_sources || []); setCityOptions(result.cities || []);
         setCampaignOptions(result.campaigns || []); setGroupOptions(result.ad_groups || []);
       } })
       .catch((err) => { if (active) setError(String(err.response?.data?.detail || err.response?.data || "Не удалось загрузить данные Calltouch.")); });
     return () => { active = false; };
-  }, [range, sources, campaigns, groups, dayTypes, seo, revision]);
+  }, [range, sources, rawSources, cities, campaigns, groups, dayTypes, seo, revision]);
   async function download() {
     setExporting(true);
     setRefreshError("");
     try {
       const params = new URLSearchParams({ download: "xlsx", date_from: range.start, date_to: range.end, grain: seo ? "month" : "day" });
-      for (const [field, values] of Object.entries({ sources, campaigns, groups, day_types: seo ? [] : dayTypes })) {
+      for (const [field, values] of Object.entries({ sources, raw_sources: rawSources, cities, campaigns, groups, day_types: seo ? [] : dayTypes })) {
         values.forEach((name) => params.append(field, name));
       }
       const response = await api.get(`/v1/${seo ? "seo" : "context"}/reports/calltouch/`, { params, responseType: "blob" });
@@ -148,16 +154,21 @@ export function CalltouchReport({ seo = false }) {
   const dims = data?.dimensions || {};
   const updated = data?.updated ? new Date(data.updated).toLocaleString("ru-RU", {
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow",
-  }) : "—";
-  return <><section className="seo-filters ct-filters" data-last-updated={data?.updated || ""}><div className="seo-toolbar">
+  }) : "–";
+  const channelHint = "Используемый канал: " + (seo ? "organic" : "cpc");
+  return <><section className="seo-page-heading"><h2>Данные Calltouch <span className="ct-channel-help" tabIndex={0} aria-label={channelHint}>ⓘ<span role="tooltip">{channelHint}</span></span></h2></section>
+    <section className="seo-filters ct-filters" data-last-updated={data?.updated || ""}><div className="seo-toolbar">
     <button type="button" disabled={!data?.updated || exporting} onClick={download}>{exporting ? "Экспорт…" : "Экспорт"}</button>
     <button type="button" disabled={launching || running} title={data?.updated ? `Данные актуальны на: ${updated} МСК` : "Данные ещё не обновлялись"} onClick={refresh}>
       {launching || running ? "Обновление…" : "Обновить"}</button>
-    <button type="button" onClick={() => { setRange(defaultRange()); setMetric("calls"); setSources([]); setCampaigns([]); setGroups([]); setDayTypes(["workdays", "weekends"]); setReset((n) => n + 1); }}>Очистить</button>
+    <button type="button" onClick={() => { setRange(defaultRange()); setMetric("calls"); setSources([]); setRawSources([]); setCities([]); setCampaigns([]); setGroups([]); setDayTypes(["workdays", "weekends"]); setReset((n) => n + 1); }}>Очистить</button>
     </div><div className="seo-filter-grid">
     <AnalyticsSingleSelect label="Показатель" options={metrics.map(([id, name]) => ({ id, name }))} value={metric} onChange={setMetric} />
     <DashboardMultiSelect label={seo ? "Поисковая система" : "Источник"} options={options} selected={sources}
-      onApply={(values) => { setSources(values); setCampaigns([]); setGroups([]); }} />
+      onApply={(values) => { setSources(values); setRawSources([]); setCities([]); setCampaigns([]); setGroups([]); }} />
+    {seo && <><DashboardMultiSelect label="Источник" options={rawOptions} selected={rawSources}
+      onApply={(values) => { setRawSources(values); setCities([]); }} />
+      <DashboardMultiSelect label="Города" options={cityOptions} selected={cities} onApply={setCities} /></>}
     {!seo && <><DashboardMultiSelect label="Название кампании" options={campaignOptions} selected={campaigns}
       onApply={(values) => { setCampaigns(values); setGroups([]); }} />
       <DashboardMultiSelect label="Группа объявлений" options={groupOptions} selected={groups} onApply={setGroups} />
@@ -166,11 +177,11 @@ export function CalltouchReport({ seo = false }) {
     </div></section>{refreshError && <p role="alert">{refreshError}</p>}{error ? <p role="alert">{error}</p> : !data ? <LoadingBlock />
       : !data.updated ? <p>Данные Calltouch ещё не загружены.</p> : <>
         <section className="seo-cards ct-cards">{metrics.map(([key, name]) => <article className="seo-card" key={key}>
-          <span>{name}</span><strong>{value(key, data.total[key])}</strong></article>)}</section>
+          <span>{name}</span><strong>{money(key) ? wholeRubles.format(data.total[key]) + " ₽" : value(key, data.total[key])}</strong></article>)}</section>
         {data.series.length === 0 ? <p>За выбранный период данных нет.</p> : <section key={reset} className={`seo-report-grid calltouch-report-grid ${seo ? "ct-seo" : "ct-context"}`}>
-          <RegionPie title={seo ? "По городам" : "По устройствам"} metric={metric}
+          <RegionPie title={seo ? "Города" : "Устройства"} metric={metric}
             rows={(dims[seo ? "city" : "device"] || []).map((row) => ({ ...row, dimensions: [{ name: row.name }] }))} />
-          <SeriesChart title={seo ? "Динамика по поисковым системам" : "Динамика по контекстной рекламе"}
+          <SeriesChart title={seo ? "Динамика показателя по поисковым системам" : "Динамика показателя"}
             series={(seo ? (sources.length ? sources : options) : [metrics.find(([id]) => id === metric)[1]])
               .map((name) => ({ name, points: data.series.map((point) => ({ period: point.period,
                 [metric]: point.sources[seo ? name : "Контекстная реклама"]?.[metric] || 0 })) }))}

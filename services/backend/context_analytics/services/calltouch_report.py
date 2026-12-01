@@ -55,6 +55,8 @@ def report(params, seo):
     selected = selection("sources")
     chosen_campaigns = selection("campaigns")
     chosen_groups = selection("groups")
+    raw_sources = selection("raw_sources") if seo else set()
+    cities = selection("cities") if seo else set()
     day_types = set() if seo else selection("day_types") & {"workdays", "weekends"}
     if end < start or grain not in (("year", "month") if seo else ("year", "month", "day")):
         raise ValidationError("Некорректный период или детализация.")
@@ -73,7 +75,7 @@ def report(params, seo):
         raise ValidationError("ID проекта в контейнере Django не совпадает с загруженным проектом Calltouch.")
     key = None
     if state and state.updated_at:
-        scope = hashlib.sha256(json.dumps([sorted(items) for items in (selected, chosen_campaigns, chosen_groups, day_types)]).encode()).hexdigest()
+        scope = hashlib.sha256(json.dumps([sorted(items) for items in (selected, raw_sources, cities, chosen_campaigns, chosen_groups, day_types)]).encode()).hexdigest()
         key = f"ct:report:v3:{site}:{state.updated_at.isoformat()}:{int(seo)}:{start}:{end}:{grain}:{scope}"
         cached = cache.get(key)
         if cached is not None:
@@ -91,6 +93,8 @@ def report(params, seo):
     options = set()
     campaign_options = set()
     group_options = set()
+    raw_source_options = set()
+    city_options = set()
     names = None
     for event in events.iterator():
         dims = event.dimensions
@@ -101,6 +105,12 @@ def report(params, seo):
         period = event.session_day.isoformat()[:{"year": 4, "month": 7, "day": 10}[grain]]
         targets = [total]
         if seo:
+            raw_source_options.add(dims["source"])
+            if raw_sources and dims["source"] not in raw_sources:
+                continue
+            city_options.add(dims["city"])
+            if cities and dims["city"] not in cities:
+                continue
             source = engine
             targets.extend([buckets["source"][source], buckets["city"][dims["city"]],
                             buckets["landing"][dims["landing"]]])
@@ -156,6 +166,7 @@ def report(params, seo):
 
     result = {"updated": state.updated_at if state else None, "total": total, "sources": sorted(options),
             "campaigns": sorted(campaign_options), "ad_groups": sorted(group_options),
+            "raw_sources": sorted(raw_source_options), "cities": sorted(city_options),
             "dimensions": {key: rows(value) for key, value in buckets.items()},
             "groups": {key: rows(value) for key, value in groups.items()},
             "series": [{"period": key, "sources": value} for key, value in sorted(series.items())]}

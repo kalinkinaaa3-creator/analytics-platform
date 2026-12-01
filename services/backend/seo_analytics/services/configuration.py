@@ -12,7 +12,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from seo_analytics.models import SeoBrandMask, SeoGoal, SeoRefreshRun, SeoBackfillCheckpoint
 from context_analytics.models import ContextRefreshRun, ContextBackfillCheckpoint
-from seo_analytics.services.accounts import ACCOUNT_LABELS, account_from_label
+from seo_analytics.services.accounts import DISPLAY_ACCOUNT_LABELS, account_from_label
 
 
 HEADER_FILL = PatternFill("solid", fgColor="DDE4D8")
@@ -68,7 +68,7 @@ def build_configuration_workbook(kind):
         upload.append(headers)
         actual.append(headers)
         for goal in SeoGoal.objects.filter(is_active=True).order_by("position", "id"):
-            actual.append([goal.external_id, _excel_safe(goal.name), ACCOUNT_LABELS[goal.account]])
+            actual.append([goal.external_id, _excel_safe(goal.name), DISPLAY_ACCOUNT_LABELS[goal.account]])
         widths = {"A": 18, "B": 42, "C": 20}
         account_column = "C"
     else:
@@ -84,13 +84,13 @@ def build_configuration_workbook(kind):
         upload["A1"].comment = Comment(explanation, "SEO-аналитика")
         actual["A1"].comment = Comment(explanation, "SEO-аналитика")
         for mask in SeoBrandMask.objects.filter(is_active=True).order_by("mask"):
-            actual.append([_excel_safe(mask.mask), ACCOUNT_LABELS[mask.account]])
+            actual.append([_excel_safe(mask.mask), DISPLAY_ACCOUNT_LABELS[mask.account]])
         widths = {"A": 46, "B": 20}
         account_column = "B"
     for sheet in (upload, actual):
-        validation = DataValidation(type="list", formula1='"Айпласт,Маркет"', allow_blank=False)
+        validation = DataValidation(type="list", formula1='"Айпласт,Селектмаркет"', allow_blank=False)
         validation.errorTitle = "Неизвестный кабинет"
-        validation.error = "Выберите Айпласт или Маркет."
+        validation.error = "Выберите Айпласт или Селектмаркет."
         validation.showErrorMessage = True
         validation.errorStyle = "stop"
         sheet.add_data_validation(validation)
@@ -203,7 +203,7 @@ def load_configuration(file_obj, kind):
                     goal = SeoGoal.objects.filter(account=account, external_id=external_id).first()
                     if goal is None or not goal.is_available:
                         if not has_goal_history(account, external_id):
-                            raise ValueError(f"Цель {external_id} не найдена ни в каталоге, ни в истории кабинета {ACCOUNT_LABELS[account]}.")
+                            raise ValueError(f"Цель {external_id} не найдена ни в каталоге, ни в истории кабинета {DISPLAY_ACCOUNT_LABELS[account]}.")
                         if goal is None:
                             goal = SeoGoal.objects.create(account=account, external_id=external_id,
                                                          name=name, is_available=False)

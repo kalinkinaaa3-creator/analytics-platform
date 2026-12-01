@@ -3,7 +3,7 @@ from datetime import date
 
 from seo_analytics.models import SeoGoal
 from seo_analytics.services.accounts import selected_accounts, GOAL_NAMES
-from seo_analytics.services.report_goals import report_goals
+from seo_analytics.services.report_goals import goal_label, report_goals
 from seo_analytics.services.clickhouse import (
     CONVERSION_TABLE,
     LANDING_TABLE,
@@ -209,8 +209,8 @@ def _phrases(filters):
 def _conversions(page, filters):
     where, params = _where(filters, {"device", "search_engine", "region", "phrase_type"})
     goals = report_goals(filters)
-    names = list(dict.fromkeys(goal.name for goal in goals))
-    mapping = {(goal.account, goal.external_id): goal.name for goal in goals}
+    names = list(dict.fromkeys(goal_label(goal) for goal in goals))
+    mapping = {(goal.account, goal.external_id): goal_label(goal) for goal in goals}
     metric = "goal_users" if page == "unique-conversions" else "goal_reaches"
     denominator_metric = "users" if page == "unique-conversions" else "visits"
     loaded_at = _dicts(f"SELECT max(loaded_at) loaded_at FROM {CONVERSION_TABLE} WHERE {where}", params)[0]["loaded_at"]
@@ -243,7 +243,7 @@ def _conversions(page, filters):
             point[name] += value
     cards = []
     for name in names:
-        accounts = sorted({goal.account for goal in goals if goal.name == name})
+        accounts = sorted({goal.account for goal in goals if goal_label(goal) == name})
         denominator = sum(account_totals[account] for account in accounts)
         cards.append({"id": name, "name": name, "value": values[name],
                       "denominator": denominator, "accounts": accounts,
@@ -276,10 +276,10 @@ def _landings(filters):
               FROM {LANDING_TABLE} WHERE {where}""", params,
     )[0]
     rows = _dicts(
-        f"""SELECT landing_url, sum(visits) visits, sum(users) users,
+        f"""SELECT account, landing_url, sum(visits) visits, sum(users) users,
                     sum(new_users) new_users, sum(pageviews) pageviews
              FROM {LANDING_TABLE} WHERE {where}
-             GROUP BY landing_url ORDER BY visits DESC LIMIT {landing_limit}""", params,
+             GROUP BY account,landing_url ORDER BY visits DESC,account,landing_url LIMIT {landing_limit}""", params,
     )
     loaded_at = _dicts(f"SELECT max(loaded_at) loaded_at FROM {LANDING_TABLE} WHERE {where}", params)[0]["loaded_at"]
     total_visits = int(totals.get("total_visits") or 0)

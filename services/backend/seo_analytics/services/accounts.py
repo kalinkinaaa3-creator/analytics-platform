@@ -9,6 +9,7 @@ MARKET = "market"
 ALL = "all"
 ACCOUNT_CHOICES = ((IPLAST, "Айпласт"), (MARKET, "Маркет"))
 ACCOUNT_LABELS = dict(ACCOUNT_CHOICES)
+DISPLAY_ACCOUNT_LABELS = {IPLAST: "Айпласт", MARKET: "Селектмаркет"}
 GOAL_NAMES = ("Формы с сайта", "MQL Calltouch", "SQL Calltouch", "Все цели (Old)")
 
 
@@ -20,10 +21,12 @@ def validate_account(value, *, allow_all=False):
 
 def account_from_label(value):
     normalized = str(value or "").strip().casefold()
-    for key, label in ACCOUNT_CHOICES:
+    if normalized == "маркет":
+        return MARKET
+    for key, label in DISPLAY_ACCOUNT_LABELS.items():
         if normalized in {key, label.casefold()}:
             return key
-    raise ValueError("В столбце «Кабинет» выберите «Айпласт» или «Маркет».")
+    raise ValueError("В столбце «Кабинет» выберите «Айпласт» или «Селектмаркет».")
 
 
 def account_setting(account, suffix, default=""):

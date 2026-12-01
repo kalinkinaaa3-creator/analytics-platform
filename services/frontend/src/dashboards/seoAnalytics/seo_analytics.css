@@ -2280,7 +2280,7 @@
 .seo-landing-head {
   display:grid;
   padding:3px 0 7px 34px;
-  grid-template-columns:minmax(150px,.9fr) minmax(180px,1.6fr) 92px 76px;
+  grid-template-columns:84px minmax(120px,.9fr) minmax(180px,1.6fr) 92px 76px;
   gap:10px;
   color:#70776d;
   font-size:12px;
@@ -2312,7 +2312,7 @@
   display:grid;
   min-width:0;
   padding:4px 0;
-  grid-template-columns:24px minmax(150px,.9fr) minmax(180px,1.6fr) 92px 76px;
+  grid-template-columns:24px 84px minmax(120px,.9fr) minmax(180px,1.6fr) 92px 76px;
   align-items:center;
   gap:10px;
   border-bottom:1px solid #eceee9;
@@ -2455,7 +2455,7 @@
 .seo-landing-summary {
   display:grid;
   padding:4px 0 2px 34px;
-  grid-template-columns:minmax(150px,.9fr) minmax(180px,1.6fr) 92px 76px;
+  grid-template-columns:84px minmax(120px,.9fr) minmax(180px,1.6fr) 92px 76px;
   align-items:center;
   gap:10px;
   border-top:2px solid #cfd5ca;
@@ -2509,16 +2509,16 @@
 @container seo-landing (max-width:760px) {
   .seo-landing-head {
     padding-left:26px;
-    grid-template-columns:minmax(110px,.8fr) minmax(100px,1.2fr) 72px 62px;
+    grid-template-columns:78px minmax(85px,.8fr) minmax(100px,1.2fr) 72px 62px;
     gap:6px;
   }
   .seo-landing-row {
-    grid-template-columns:18px minmax(110px,.8fr) minmax(100px,1.2fr) 72px 62px;
+    grid-template-columns:18px 78px minmax(85px,.8fr) minmax(100px,1.2fr) 72px 62px;
     gap:6px;
   }
   .seo-landing-summary {
     padding-left:26px;
-    grid-template-columns:minmax(110px,.8fr) minmax(100px,1.2fr) 72px 62px;
+    grid-template-columns:78px minmax(85px,.8fr) minmax(100px,1.2fr) 72px 62px;
     gap:6px;
     font-size:11px;
   }
@@ -2900,3 +2900,13 @@
   min-width:0;
   box-sizing:border-box;
 }
+
+.seo-landing-total-label { grid-column: span 2; }
+.seo-landing-account { font-size: 11px; }
+.analytics-goal-account { font-size: .82em; font-weight: 500; }
+.seo-unique-goals > header .seo-goal-filter {
+  margin-left: auto;
+  width: max(210px, 28%);
+  min-width: 0;
+}
+.seo-unique-goals .seo-goal-filter .dashboard-multiselect__control { width: 100%; min-width: 0; }
