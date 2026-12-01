@@ -1,0 +1,49 @@
+.seo-dashboard:not(.seo-dashboard--home):has(.ct-cards) {
+  height: calc(100dvh - 24px);
+  min-height: 0;
+  overflow: hidden;
+}
+.seo-dashboard .seo-cards.ct-cards {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  flex: none;
+}
+.ct-cards .seo-card { min-width: 0; }
+.ct-cards .seo-card > span { white-space: normal; }
+.seo-dashboard > .ct-cards + .calltouch-report-grid {
+  flex: 1 1 0;
+  display: grid;
+  min-height: 0;
+  overflow: hidden;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.ct-seo { grid-template-areas: "pie table" "trend table"; }
+.ct-context { grid-template-areas: "trend trend" "table pie"; }
+.calltouch-report-grid > .seo-panel { grid-area: trend; min-width: 0; min-height: 0; height: auto; overflow: hidden; }
+.calltouch-report-grid > .seo-panel--regions { grid-area: pie; }
+.calltouch-report-grid > .ct-table { grid-area: table; }
+.ct-table > div:first-of-type { overflow: auto; min-height: 0; flex: 1; }
+.ct-table table { width: 100%; table-layout: fixed; }
+.ct-table th, .ct-table td { overflow: hidden; text-overflow: ellipsis; }
+.ct-table th { position: sticky; top: 0; z-index: 1; white-space: normal; }
+.ct-table td { white-space: nowrap; text-align: right; }
+.ct-table td:first-child, .ct-context .ct-table td:nth-child(2) { text-align: left; }
+.ct-table .ct-number .context-head-actions { justify-content: flex-end; }
+.ct-table .context-grand-total td { position: sticky; bottom: 0; background: #f3f5ef; font-weight: 700; }
+.ct-table td button, .ct-table th button[aria-expanded] { border: 0; background: none; padding: 0; cursor: pointer; color: inherit; }
+.ct-seo .ct-table th:first-child { width: 27%; }
+.ct-seo .ct-table :is(th,td):nth-child(2) { width: auto; text-align: right; }
+.ct-table .context-pagination { flex: none; }
+.ct-context .ct-table th:first-child { width: 21%; }
+.calltouch-report-grid .seo-region-layout { min-height: 0; flex: 1; }
+@media (max-width: 800px), (max-height: 540px) {
+  .seo-dashboard:not(.seo-dashboard--home):has(.ct-cards) { height: auto; overflow: visible; }
+  .seo-dashboard > .ct-cards + .calltouch-report-grid {
+    display: flex; flex-direction: column; overflow: visible; flex: none;
+  }
+  .calltouch-report-grid > .seo-panel { height: 300px; }
+  .ct-context > .seo-panel:not(.seo-panel--regions):not(.ct-table) { order: -2; }
+  .ct-context > .ct-table { order: -1; }
+  .seo-dashboard .seo-cards.ct-cards { overflow-x: auto; grid-template-columns: repeat(5, minmax(135px, 1fr)); }
+}

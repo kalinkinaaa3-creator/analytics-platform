@@ -2,6 +2,8 @@ import logging
 
 from django.http import FileResponse
 from zipfile import BadZipFile
+from django.core.management.base import CommandError
+from context_analytics.services import calltouch_refresh
 from django.core.cache import cache
 from django.db import transaction
 from datasets.api.permissions import HasInternalApiKey
@@ -168,6 +170,11 @@ class SeoConfigurationUploadView(SeoAccessMixin, APIView):
 
 class SeoRefreshView(SeoAccessMixin, APIView):
     def post(self, request):
+        if request.query_params.get("page") == "calltouch":
+            try:
+                return Response(calltouch_refresh.launch(), status=202)
+            except CommandError as exc:
+                raise ValidationError({"detail": str(exc)}) from exc
         page = request.query_params.get("page", "")
         if page:
             _page(page)
@@ -184,6 +191,8 @@ class SeoRefreshView(SeoAccessMixin, APIView):
 
 class SeoRefreshStateView(SeoAccessMixin, APIView):
     def get(self, request):
+        if request.query_params.get("page") == "calltouch":
+            return Response(calltouch_refresh.status())
         return Response({**latest_state(), "can_edit": can_edit(request.user)})
 
 

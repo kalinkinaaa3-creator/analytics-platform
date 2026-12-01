@@ -3,6 +3,8 @@ from datetime import date
 from unittest.mock import patch
 
 from django.core.management.base import CommandError
+from django.core.cache import cache
+from rest_framework.exceptions import ValidationError
 from django.db import connection
 from django.test import TestCase
 
@@ -32,6 +34,34 @@ class CalltouchTest(TestCase):
     def replay(self):
         return calltouch.sync("manual", date(2026, 11, 20), date(2026, 11, 21))
 
+    def test_published_project_visible_without_web_credentials_and_cached_by_revision(self):
+        with patch.object(calltouch, "fetch_page", self.fetch):
+            self.replay()
+            with patch.dict(os.environ, CALLTOUCH_IPLAST_SITE_ID="", CALLTOUCH_IPLAST_API_TOKEN=""):
+                self.assertEqual(report({}, True)["total"]["orders"], 1)
+                with self.assertNumQueries(1):
+                    self.assertEqual(report({}, True)["total"]["orders"], 1)
+            self.order["isDeleted"] = True
+            self.replay()
+            self.assertEqual(report({}, True)["total"]["orders"], 0)
+        with patch.dict(os.environ, CALLTOUCH_IPLAST_SITE_ID="18"), self.assertRaises(ValidationError):
+            report({}, True)
+
+    def test_refresh_job_is_shared_and_surfaces_failure(self):
+        from context_analytics.services import calltouch_refresh
+        import tempfile
+        cache.clear()
+        self.addCleanup(cache.clear)
+        with tempfile.TemporaryDirectory() as directory, self.settings(BASE_DIR=directory), patch.object(
+            calltouch_refresh.subprocess, "Popen"
+        ) as process:
+            job = calltouch_refresh.launch()
+            self.assertEqual(job["status"], "running")
+            self.assertEqual(job, calltouch_refresh.launch())
+            process.assert_called_once()
+            calltouch_refresh.complete(job["job"], "error")
+            self.assertEqual(calltouch_refresh.status()["status"], "failed")
+
     def test_replay_session_attribution_and_reclassification(self):
         with patch.object(calltouch, "fetch_page", self.fetch):
             self.assertEqual(self.replay()["created"], 1)
@@ -60,6 +90,21 @@ class CalltouchTest(TestCase):
                 self.replay()
         self.assertEqual(CalltouchSync.objects.get().updated_at, published)
         self.assertFalse(CalltouchEvent.objects.get().deleted)
+
+    def test_source_filter_scopes_series_table_cards_and_pie(self):
+        google = dict(self.order, orderId=3, visit=dict(self.visit, source="google", city="kazan"))
+        with patch.object(calltouch, "fetch_page", side_effect=lambda url, params, journal:
+            {"recordsTotal": 2, "records": [google, self.order]} if journal == "orders"
+            else {"recordsTotal": 0, "records": []}):
+            self.replay()
+        self.assertEqual(report({}, True)["total"]["orders"], 2)
+        filtered = report({"sources": ["Google"]}, True)
+        self.assertEqual(filtered["total"]["orders"], 1)
+        self.assertEqual(set(filtered["sources"]), {"Google", "Яндекс"})
+        self.assertEqual(filtered["dimensions"]["city"][0]["name"], "kazan")
+        self.assertEqual(filtered["dimensions"]["landing"][0]["orders"], 1)
+        self.assertEqual(sum(point["sources"].get("Google", {}).get("orders", 0)
+                             for point in filtered["series"]), 1)
 
     def test_partial_orders_page_rolls_back_calls_and_cursor(self):
         def partial(url, query, journal):

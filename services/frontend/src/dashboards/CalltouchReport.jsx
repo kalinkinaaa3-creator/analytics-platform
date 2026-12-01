@@ -1,5 +1,9 @@
 import { Fragment, useEffect, useState } from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { api } from "../api/client";
+import { RegionPie, SeriesChart } from "./seoAnalytics/SeoCharts";
+import { DashboardMultiSelect } from "../components/DashboardMultiSelect";
+import { SortHeader, sortRows } from "./contextAnalytics/TableSorting";
+import "./calltouch.css";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { getContextReport } from "../api/contextAnalyticsApi";
 import { getSeoReport } from "../api/seoAnalyticsApi";
@@ -12,98 +16,131 @@ const metrics = [
 const money = (key) => key === "revenue" || key === "ship_revenue";
 const number = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
 const value = (key, n) => number.format(n) + (money(key) ? " ₽" : "");
-const palette = ["#536f50", "#cb922d", "#89939c", "#668a98", "#9a625d"];
-const periodOptions = [{ id: "year", name: "Год" }, { id: "month", name: "Месяц" }, { id: "day", name: "День" }];
-
-function Table({ title, rows = [], groups }) {
+function Table({ title, rows = [], groups, total }) {
+  const [sort, setSort] = useState({ key: "calls", direction: "desc" });
   const [expanded, setExpanded] = useState(new Set());
-  function toggle(name) {
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(rows.length / 20));
+  const current = Math.min(page, pages);
+  const visible = sortRows(rows, sort).slice((current - 1) * 20, current * 20);
+  const open = visible.length > 0 && visible.every((row) => expanded.has(row.name));
+  function toggle(names, collapse) {
     setExpanded((old) => {
       const next = new Set(old);
-      if (next.has(name)) next.delete(name); else next.add(name);
+      names.forEach((name) => { if (collapse) next.delete(name); else next.add(name); });
       return next;
     });
   }
-  const cells = (row) => metrics.map(([key]) => <td key={key}>{value(key, row[key])}</td>);
-  return <article className="seo-panel seo-panel--wide seo-panel--table"><header><h3>{title}</h3></header>
-    <div className="seo-table-wrap"><table className="seo-table"><thead><tr><th>{title}</th>
-      {metrics.map(([key, name]) => <th key={key}>{name}</th>)}</tr></thead>
-      <tbody>{rows.map((row) => <Fragment key={row.name}><tr><td>{groups?.[row.name]?.length
-        ? <button type="button" aria-expanded={expanded.has(row.name)} onClick={() => toggle(row.name)}>
-          {expanded.has(row.name) ? "▾" : "▸"} {row.name}</button> : row.name}</td>{cells(row)}</tr>
-        {expanded.has(row.name) && groups?.[row.name]?.map((group) => <tr key={group.name}>
-          <td>↳ {group.name}</td>{cells(group)}</tr>)}</Fragment>)}</tbody></table></div></article>;
+  function changeSort(next) { setSort(next); setPage(1); }
+  const cells = (row) => metrics.map(([key]) => <td key={key} title={value(key, row[key])}>{value(key, row[key])}</td>);
+  return <article className="seo-panel context-table context-tree-table ct-table"><header><h3>{title}</h3></header>
+    <div><table><thead><tr><SortHeader label={groups ? "Кампания" : "Страница входа"} sortKey="name" sort={sort} setSort={changeSort}
+      master={groups && <button type="button" className="context-tree-toggle" aria-label="Раскрыть или свернуть все кампании" aria-expanded={open}
+        onClick={() => toggle(visible.map((row) => row.name), open)}>{open ? "[-]" : "[+]"}</button>} />
+      {groups && <th>Группа объявлений</th>}{metrics.map(([key, name]) =>
+        <SortHeader key={key} className="ct-number" label={name} sortKey={key} sort={sort} setSort={changeSort} defaultDirection="desc" />)}</tr></thead>
+      <tbody>{visible.map((row) => <Fragment key={row.name}><tr className={groups ? "context-campaign-row" : ""}>
+        <td title={row.name}>{groups && <button type="button" className="context-tree-toggle" aria-label={row.name} aria-expanded={expanded.has(row.name)}
+          onClick={() => toggle([row.name], expanded.has(row.name))}>{expanded.has(row.name) ? "[-]" : "[+]"}</button>} {row.name}</td>
+        {groups && <td />}{cells(row)}</tr>
+        {groups && expanded.has(row.name) && sortRows(groups[row.name] || [], sort).map((group) => <tr className="context-group-row" key={group.name}>
+          <td title={row.name}>{row.name}</td><td title={group.name}>{group.name}</td>{cells(group)}</tr>)}</Fragment>)}
+        <tr className="context-grand-total"><td>Итого</td>{groups && <td />}{cells(total)}</tr></tbody></table></div>
+        {pages > 1 && <div className="context-pagination"><button type="button" disabled={current === 1} onClick={() => setPage(current-1)}>Назад</button>
+          <span>Страница {current} из {pages}</span><button type="button" disabled={current === pages} onClick={() => setPage(current+1)}>Далее</button></div>}</article>;
 }
 
-function Distribution({ title, rows = [] }) {
-  const [metric, setMetric] = useState("calls");
-  const ranked = [...rows].sort((a, b) => b[metric] - a[metric]);
-  return <><article className="seo-panel"><header><h3>{title}</h3></header>
-    <AnalyticsSingleSelect label="Показатель" options={metrics.map(([id, name]) => ({ id, name }))} value={metric} onChange={setMetric} />
-    <div className="seo-chart seo-chart--large"><ResponsiveContainer width="100%" height="100%">
-      <BarChart data={ranked.slice(0, 10)} layout="vertical" margin={{ right: 90 }}>
-        <CartesianGrid strokeDasharray="3 4" /><XAxis type="number" hide />
-        <YAxis type="category" dataKey="name" width={125} tickFormatter={(name) => name.length > 18 ? name.slice(0, 17) + "…" : name} />
-        <Tooltip formatter={(n) => value(metric, n)} /><Bar dataKey={metric} name={metrics.find(([id]) => id === metric)[1]} fill={palette[0]}>
-          <LabelList position="right" formatter={(n) => value(metric, n)} /></Bar>
-      </BarChart></ResponsiveContainer></div></article><Table title={title} rows={ranked} /></>;
-}
-
-function Trend({ series, seo }) {
-  const [enabled, setEnabled] = useState(["calls"]);
-  const sources = seo ? ["Яндекс", "Google", "Прочие"] : ["Контекстная реклама"];
-  const chart = series.map(({ period, sources: points }) => {
-    const row = { period };
-    sources.forEach((source, i) => metrics.forEach(([key]) => { row[key + i] = Number(points[source]?.[key] || 0); }));
-    return row;
-  });
-  return <article className="seo-panel seo-panel--wide"><header><h3>Динамика {seo ? "по поисковым системам" : "по контекстной рекламе"}</h3></header>
-    <div className="seo-filter-grid">{metrics.map(([key, name]) => <label key={key}><input type="checkbox" checked={enabled.includes(key)}
-      onChange={() => setEnabled((old) => old.includes(key) ? old.filter((m) => m !== key) : [...old, key])} /> {name}</label>)}</div>
-    <div className="seo-chart seo-chart--large"><ResponsiveContainer width="100%" height="100%">
-      <LineChart data={chart} margin={{ top: 24, right: 42, left: 16 }}>
-        <CartesianGrid strokeDasharray="3 4" vertical={false} /><XAxis dataKey="period" />
-        <YAxis yAxisId="count" hide={!enabled.some((key) => !money(key))} />
-        <YAxis yAxisId="money" orientation="right" hide={!enabled.some(money)} width={84} />
-        <Tooltip formatter={(n, name, item) => value(item.dataKey.slice(0, -1), n)} /><Legend />
-        {metrics.map(([key, name], m) => enabled.includes(key) && sources.map((source, i) =>
-          <Line key={key+i} dataKey={key+i} yAxisId={money(key) ? "money" : "count"}
-            name={seo ? source + " · " + name : name} stroke={palette[(m+i) % palette.length]}
-            strokeDasharray={seo ? [undefined, "6 2", "2 2"][i] : undefined} strokeWidth={2} dot={chart.length < 45}>
-            {enabled.length === 1 && chart.length <= 12 && <LabelList position="top" formatter={(n) => number.format(n)} />}
-          </Line>))}
-      </LineChart></ResponsiveContainer></div></article>;
+function defaultRange() {
+  return { start: "2026-10-01", end: new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date()) };
 }
 
 export function CalltouchReport({ seo = false }) {
-  const [range, setRange] = useState(() => ({ start: "2026-10-01",
-    end: new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date()) }));
-  const [grain, setGrain] = useState("month");
+  const [range, setRange] = useState(defaultRange);
+  const [metric, setMetric] = useState("calls");
+  const [sources, setSources] = useState([]);
+  const [options, setOptions] = useState([]);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [refreshError, setRefreshError] = useState("");
+  const [running, setRunning] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [reset, setReset] = useState(0);
+  const refreshUrl = `/v1/${seo ? "seo" : "context"}/refresh/`;
+  useEffect(() => {
+    let active = true;
+    let timer;
+    async function check() {
+      try {
+        const { data: job } = await api.get(refreshUrl + "state/?page=calltouch");
+        if (!active) return;
+        if (job.status === "running") {
+          setRunning(true);
+          timer = setTimeout(check, 2500);
+        } else if (running) {
+          setRunning(false);
+          if (job.status === "failed") setRefreshError(job.message);
+          setRevision((n) => n + 1);
+        }
+      } catch {
+        if (active && running) {
+          setRefreshError("Не удалось проверить состояние обновления.");
+          timer = setTimeout(check, 5000);
+        }
+      }
+    }
+    check();
+    return () => { active = false; clearTimeout(timer); };
+  }, [refreshUrl, running]);
+  const [launching, setLaunching] = useState(false);
+  async function refresh() {
+    setLaunching(true);
+    setRefreshError("");
+    try {
+      const { data: job } = await api.post(refreshUrl + "?page=calltouch");
+      if (job.status === "running") setRunning(true);
+      else if (job.status === "failed") setRefreshError(job.message);
+      else setRevision((n) => n + 1);
+    } catch (err) {
+      setRefreshError(err.response?.data?.detail || "Не удалось запустить обновление Calltouch.");
+    } finally { setLaunching(false); }
+  }
   useEffect(() => {
     let active = true;
     setData(null);
     setError("");
     const get = seo ? getSeoReport : getContextReport;
-    get("calltouch", { date_from: range.start, date_to: range.end, grain })
-      .then((result) => { if (active) setData(result); })
+    get("calltouch", { date_from: range.start, date_to: range.end, grain: seo ? "month" : "day", sources })
+      .then((result) => { if (active) { setData(result); setOptions(result.sources || []); } })
       .catch((err) => { if (active) setError(String(err.response?.data?.detail || err.response?.data || "Не удалось загрузить данные Calltouch.")); });
     return () => { active = false; };
-  }, [range, grain, seo]);
+  }, [range, sources, seo, revision]);
   const dims = data?.dimensions || {};
-  return <><section className="seo-filters"><div className="seo-filter-grid">
-    <AnalyticsSingleSelect label="Детализация" options={seo ? periodOptions.slice(0, 2) : periodOptions} value={grain} onChange={setGrain} />
+  const updated = data?.updated ? new Date(data.updated).toLocaleString("ru-RU", {
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  }) : "—";
+  return <><section className="seo-filters"><div className="seo-toolbar">
+    <button type="button" disabled title="Состав выгрузки согласуется">Экспорт</button>
+    <button type="button" disabled={launching || running} title={`Данные актуальны на: ${updated}`} onClick={refresh}>
+      {launching || running ? "Обновление…" : "Обновить"}</button>
+    <button type="button" onClick={() => { setRange(defaultRange()); setMetric("calls"); setSources([]); setReset((n) => n + 1); }}>Очистить</button>
+    </div><div className="seo-filter-grid">
+    <AnalyticsSingleSelect label="Показатель" options={metrics.map(([id, name]) => ({ id, name }))} value={metric} onChange={setMetric} />
+    <DashboardMultiSelect label={seo ? "Поисковая система" : "Источник"} options={options} selected={sources}
+      onApply={setSources} />
     <DateRangePicker start={range.start} end={range.end} onChange={setRange} />
-    </div></section>{error ? <p role="alert">{error}</p> : !data ? <p>Загрузка…</p>
+    </div></section>{refreshError && <p role="alert">{refreshError}</p>}{error ? <p role="alert">{error}</p> : !data ? <p>Загрузка…</p>
       : !data.updated ? <p>Данные Calltouch ещё не загружены.</p> : <>
-        <section className="seo-cards">{metrics.map(([key, name]) => <article className="seo-card" key={key}>
+        <section className="seo-cards ct-cards">{metrics.map(([key, name]) => <article className="seo-card" key={key}>
           <span>{name}</span><strong>{value(key, data.total[key])}</strong></article>)}</section>
-        {data.series.length === 0 ? <p>За выбранный период данных нет.</p> : <section className="seo-report-grid calltouch-report-grid">
-          <Trend series={data.series} seo={seo} />
-          {seo ? <><Table title="Поисковые системы" rows={dims.source} />
-            <Distribution title="Города" rows={dims.city} /><Distribution title="Страницы входа" rows={dims.landing} /></>
-            : <><Table title="Кампании и группы объявлений" rows={dims.campaign} groups={data.groups} />
-              <Distribution title="Устройства" rows={dims.device} /></>}
+        {data.series.length === 0 ? <p>За выбранный период данных нет.</p> : <section key={reset} className={`seo-report-grid calltouch-report-grid ${seo ? "ct-seo" : "ct-context"}`}>
+          <RegionPie title={seo ? "По городам" : "По устройствам"} metric={metric}
+            rows={(dims[seo ? "city" : "device"] || []).map((row) => ({ ...row, dimensions: [{ name: row.name }] }))} />
+          <SeriesChart title={seo ? "Динамика по поисковым системам" : "Динамика по контекстной рекламе"}
+            series={(seo ? (sources.length ? sources : options) : [metrics.find(([id]) => id === metric)[1]])
+              .map((name) => ({ name, points: data.series.map((point) => ({ period: point.period,
+                [metric]: point.sources[seo ? name : "Контекстная реклама"]?.[metric] || 0 })) }))}
+            metric={metric} normalizeNames={false} sparseLabels includeFirstLabel daily={!seo} />
+          <Table title={seo ? "Страницы входа" : "Кампании и группы объявлений"} rows={seo ? dims.landing : dims.campaign}
+            groups={seo ? undefined : data.groups} total={data.total} />
         </section>}</>}</>;
 }

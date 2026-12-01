@@ -1,8 +1,9 @@
+import { COLORS, COLOR_MAP, number, percent, engineName, periodLabel, monthAxisTicks, toggleSeries, InteractiveLegend, ChartTooltip, SmartLineLabel, SafeChartContainer, SeriesChart, RegionPie } from "./SeoCharts";
 import { CalltouchReport } from "../CalltouchReport";
-import { cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Legend, Line, LineChart,
+  Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, LineChart,
   Pie, PieChart, Tooltip, XAxis, YAxis,
 } from "recharts";
 
@@ -35,30 +36,17 @@ const PAGE_CONFIG = [
 const PAGE_TITLES = Object.fromEntries(PAGE_CONFIG.map(([key, , title]) => [key, title]));
 let conversionSelectedGoals = null;
 let uniqueConversionSelectedGoals = null;
-const COLORS = ["#536f50", "#73869a", "#b98a3e", "#765f8e", "#aa584b", "#3f8a88", "#9aa197"];
-const REGION_COLORS = ["#496846", "#c18b32", "#657f99", "#7e638f", "#a7574e", "#388783", "#8b955f", "#b06f38", "#596b79", "#89939c"];
-const COLOR_MAP = { Google: "#536f50", "Яндекс": "#d69b32", "Остальные": "#89939c", "Брендовые": "#657f99", "Небрендовые": "#c18b32", "Брендовые запросы": "#657f99", "Небрендовые запросы": "#c18b32", "Не определено": "#89939c", "Мужской": "#536f50", "Женский": "#d8bd86" };
 const GENDER_ORDER = ["Мужской", "Женский", "Не определено"];
 
 
 function defaultFilters() { const now = new Date(); const dateFrom = `${now.getFullYear() - 3}-01-01`; const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(); const dateTo = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`; return { account: "all", date_from: dateFrom, date_to: dateTo, device: [], search_engine: [], region: [], robotness: [], phrase_type: [], product_category: [], query_group: [], landing_limit: 20 }; }
-function number(value, digits = 0) { return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(Number(value || 0)); }
-function percent(value, digits = 1) { return `${number(value, digits)}%`; }
-function engineName(value) { const normalized = String(value || "Не определено").toLowerCase(); return normalized.includes("google") ? "Google" : normalized.includes("яндекс") || normalized.includes("yandex") ? "Яндекс" : "Остальные"; }
 function genderName(value) { const normalized = String(value || "").toLowerCase(); return normalized.includes("жен") || normalized.includes("female") ? "Женский" : normalized.includes("муж") || normalized === "male" || normalized.includes("gender_male") ? "Мужской" : "Не определено"; }
-function periodLabel(value) { const match = String(value || "").match(/(\d{4})-(\d{2})/); if (!match) return value; return new Date(Number(match[1]), Number(match[2]) - 1, 1).toLocaleString("ru-RU", { month: "short", year: "numeric" }).replace(/\s*г\.$/u, ""); }
-function monthAxisTicks(rows = []) { const periods = rows.map((row) => row.period).filter(Boolean); const count = Math.min(periods.length, 10); if (count < 2) return periods; return [...new Set(Array.from({ length: count }, (_, index) => periods[Math.round(index * (periods.length - 1) / (count - 1))]))]; }
 function landingRangeColor(value, maximum) { const ratio = maximum ? Number(value || 0) / maximum : 0; if (ratio >= .75) return "#355f43"; if (ratio >= .5) return "#527a6b"; if (ratio >= .25) return "#80976d"; return "#b49a58"; }
 function shortenedUrl(value, limit = 68) { const url = String(value || ""); return url.length > limit ? `${url.slice(0, limit - 1)}…` : url; }
 function saveBlob(blob, name) { const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url); }
-function toggleSeries(setHidden, value) { setHidden((old) => { const next = new Set(old); if (next.has(value)) next.delete(value); else next.add(value); return next; }); }
-function InteractiveLegend({ hidden, setHidden, payload, preserveOrder = false }) { return <Legend payload={payload} itemSorter={preserveOrder ? () => 0 : undefined} wrapperStyle={{ cursor: "pointer" }} formatter={(value) => <span className={hidden.has(value) ? "seo-legend-hidden" : ""}>{value}</span>} onClick={({ value }) => toggleSeries(setHidden, value)} />; }
-function ChartTooltip({ active, payload = [], label, percentage = false, total = 0, digits = 0, formatLabel }) { if (!active || !payload.length) return null; const shownLabel = label ? (formatLabel ? formatLabel(label) : label) : payload[0]?.payload?.name; return <div className="seo-tooltip"><strong>{shownLabel}</strong>{payload.filter((item) => item.value !== undefined).map((item) => <div key={`${item.name}-${item.dataKey}`}><i style={{ background: item.color || item.fill }} /><span>{item.name || "Значение"}</span><b>{percentage ? percent(total ? Number(item.value) * 100 / total : item.value) : number(item.value, digits)}</b></div>)}</div>; }
 function useHiddenSeries(initial = []) { return useState(() => new Set(initial)); }
 function AgeAxisTick({ x, y, payload, horizontal = false }) { const full = String(payload?.value || ""); const limit = horizontal ? 12 : 15; const label = full.length > limit ? `${full.slice(0, limit - 1).trimEnd()}…` : full; return <g transform={`translate(${x},${y})`} className="seo-age-axis-tick"><title>{full}</title><text x={horizontal ? 0 : -8} y={horizontal ? 14 : 4} textAnchor={horizontal ? "middle" : "end"}>{label}</text></g>; }
-function SmartLineLabel({ x, y, value, index = 0, total = 0, percentage = false, digits = 0, values = null, includeFirst = false }) { if (value === null || value === undefined || !Number.isFinite(Number(value))) return null; if (values) { const finite = values.map((item, itemIndex) => ({ value: Number(item), index: itemIndex })).filter((item) => Number.isFinite(item.value)); if (!finite.length) return null; const selected = new Set([finite.at(-1).index, finite.reduce((best, item) => item.value < best.value ? item : best).index, finite.reduce((best, item) => item.value > best.value ? item : best).index]); if (includeFirst) selected.add(finite[0].index); if (!selected.has(index)) return null; } else { const step = total <= 12 ? 1 : total <= 24 ? 2 : total <= 40 ? 3 : 4; if (index !== 0 && index !== total - 1 && index % step !== 0) return null; } return <CollisionSafeChartLabel x={x} y={Number(y) - 11} className="seo-line-value">{percentage ? percent(value, 1) : number(value, digits)}</CollisionSafeChartLabel>; }
 function SignificantBarLabel({ x, y, width, value, index = 0, values = [] }) { if (!Number.isFinite(Number(value))) return null; const finite = values.map((item, itemIndex) => ({ value:Number(item), index:itemIndex })).filter((item) => Number.isFinite(item.value)); if (!finite.length) return null; const selected = new Set([finite[0].index, finite.at(-1).index, finite.reduce((best,item) => item.value < best.value ? item : best).index, finite.reduce((best,item) => item.value > best.value ? item : best).index]); if (!selected.has(index)) return null; return <CollisionSafeChartLabel x={Number(x) + Number(width) / 2} y={Number(y) - 5} className="seo-line-value">{number(value)}</CollisionSafeChartLabel>; }
-function SafeChartContainer({ children }) { const rootRef = useRef(null); const [size, setSize] = useState(null); useLayoutEffect(() => { const root = rootRef.current; if (!root) return undefined; const update = (width, height) => { const nextWidth = Math.floor(width); const nextHeight = Math.floor(height); if (nextWidth <= 0 || nextHeight <= 0) return; setSize((old) => old?.width === nextWidth && old?.height === nextHeight ? old : { width: nextWidth, height: nextHeight }); }; const measure = () => { const bounds = root.getBoundingClientRect(); update(bounds.width, bounds.height); }; measure(); if (typeof ResizeObserver === "undefined") { window.addEventListener("resize", measure); return () => window.removeEventListener("resize", measure); } const observer = new ResizeObserver(([entry]) => { if (entry) update(entry.contentRect.width, entry.contentRect.height); }); observer.observe(root); return () => observer.disconnect(); }, []); return <div ref={rootRef} className="seo-safe-chart-container">{size ? cloneElement(children, { width: size.width, height: size.height }) : null}</div>; }
 
 
 function PageIcon({ kind }) {
@@ -183,11 +171,6 @@ function TrafficSummaryCards({ cards = {}, series = [], comparison = [], baselin
 }
 
 
-function flattenSeries(series = [], metric = "visits", normalizeNames = true) {
-  const rows = new Map();
-  series.forEach((item) => (item.points || []).forEach((point) => { const row = rows.get(point.period) || { period: point.period }; const name = normalizeNames ? engineName(item.name) : item.name; row[name] = Number(row[name] || 0) + Number(point[metric] || 0); rows.set(point.period, row); }));
-  return [...rows.values()];
-}
 
 
 function groupEngineSeries(series = [], selectedEngines = []) {
@@ -210,19 +193,8 @@ function groupEngineSeries(series = [], selectedEngines = []) {
 }
 
 
-function SeriesChart({ title, series, metric = "visits", normalizeNames = true, sparseLabels = false, includeFirstLabel = false, defaultHiddenNames = [] }) {
-  const data = flattenSeries(series, metric, normalizeNames); const names = [...new Set(series.map((item) => item.name))]; const [hidden, setHidden] = useState(() => new Set([...(names.includes("Остальные") ? ["Остальные"] : []), ...defaultHiddenNames]));
-  const percentage = metric.endsWith("_share");
-  return <article className="seo-panel"><header><h3>{title}</h3></header><div className="seo-chart"><SafeChartContainer><LineChart data={data} margin={{ top: 34, right: 30, bottom: 8, left: 4 }}><CartesianGrid strokeDasharray="3 4" vertical={false} /><XAxis dataKey="period" ticks={monthAxisTicks(data)} tickFormatter={periodLabel} tick={{ fontSize: 11 }} interval="preserveStartEnd" minTickGap={10} /><YAxis tick={{ fontSize: 11 }} width={48} tickFormatter={(value) => percentage ? `${number(value)}%` : number(value)} /><Tooltip content={<ChartTooltip percentage={percentage} digits={metric === "page_depth" ? 2 : 0} formatLabel={periodLabel} />} /><InteractiveLegend hidden={hidden} setHidden={setHidden} />{names.map((name, index) => <Line key={name} type="monotone" dataKey={name} name={name} hide={hidden.has(name)} stroke={COLOR_MAP[name] || COLORS[index % COLORS.length]} strokeWidth={3.2} dot={{ r: 3.5 }} activeDot={{ r: 5.5 }} label={<SmartLineLabel total={data.length} seriesIndex={index} percentage={percentage} digits={metric === "page_depth" ? 2 : 0} values={sparseLabels ? data.map((row) => row[name]) : null} includeFirst={includeFirstLabel} />} />)}</LineChart></SafeChartContainer></div></article>;
-}
 
 
-function RegionPie({ rows = [], title, metric, selectedRegions = [] }) {
-  const allRegions = rows.map((row) => ({ name: row.dimensions?.[0]?.name || "Не определено", value: Number(row[metric] || 0) })).filter((row) => row.value > 0).sort((a, b) => b.value - a.value);
-  const data = selectedRegions.length || allRegions.length <= 10 ? allRegions : [...allRegions.slice(0, 9), { name: "Остальные", value: allRegions.slice(9).reduce((sum, row) => sum + row.value, 0) }];
-  const total = data.reduce((sum, row) => sum + row.value, 0);
-  return <article className="seo-panel seo-panel--regions"><header><h3>{title}</h3></header><div className="seo-region-layout"><div className="seo-chart seo-region-pie"><SafeChartContainer><PieChart>{data.length ? <Pie data={data} dataKey="value" nameKey="name" outerRadius="76%" label={false}>{data.map((row, index) => <Cell key={row.name} fill={REGION_COLORS[index % REGION_COLORS.length]} />)}</Pie> : <text x="50%" y="50%" textAnchor="middle" className="seo-pie-empty">Нет данных</text>}<Tooltip content={<ChartTooltip percentage total={total} />} /></PieChart></SafeChartContainer></div><div className="seo-region-ranking">{data.map((row, index) => { const share = total ? row.value * 100 / total : 0; return <div className="seo-region-row seo-region-row--ranked" key={row.name}><i className="seo-region-rank">{index + 1}</i><span title={row.name}>{row.name}</span><div className="seo-region-track"><i style={{ width: `${share}%`, background: REGION_COLORS[index % REGION_COLORS.length] }} /></div><b>{number(row.value)}</b><strong>{percent(share)}</strong></div>; })}</div></div></article>;
-}
 
 
 function ageRank(value) { const normalized = String(value || "").toLowerCase().replace(/[‑–—]/g, "-").replace(/ё/g, "е"); if (normalized.includes("младше 18") || normalized.includes("менее 18")) return 0; if (normalized.includes("18-24")) return 1; if (normalized.includes("25-34")) return 2; if (normalized.includes("35-44")) return 3; if (normalized.includes("45-54")) return 4; if (normalized.includes("55") && (normalized.includes("старше") || normalized.includes("и более") || normalized.includes("+"))) return 5; if (normalized.includes("не определено") || normalized.includes("неизвест")) return 6; return 7; }
