@@ -19,6 +19,7 @@
   gap: 10px;
 }
 .calltouch-report-grid { grid-template-areas: "pie table" "trend table"; }
+.seo-dashboard > .ct-cards + .ct-context { grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr); }
 .seo-dashboard .ct-filters .seo-filter-grid { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; }
 .seo-dashboard .ct-filters .seo-filter-grid > .dashboard-filter { flex: 0 1 200px; width: 200px; max-width: 100%; }
 .calltouch-report-grid > .seo-panel { grid-area: trend; min-width: 0; min-height: 0; height: auto; overflow: hidden; }
@@ -36,7 +37,11 @@
 .ct-table td { white-space: nowrap; text-align: right; }
 .ct-table td:first-child, .ct-context .ct-table td:nth-child(2) { text-align: left; }
 .ct-table .ct-number .context-head-actions { justify-content: flex-end; }
-.ct-table .context-grand-total td { position: sticky; bottom: 0; background: #f3f5ef; font-weight: 700; }
+.ct-seo .context-grand-total td { position: sticky; bottom: 0; background: #f3f5ef; font-weight: 700; }
+.ct-landing-link { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 8px; }
+.ct-context .ct-table th:first-child .context-head-actions { justify-content: flex-start; }
+.ct-context .ct-table th .context-tree-toggle { flex: 0 0 auto; white-space: nowrap; overflow-wrap: normal; }
+.ct-context .ct-table th:first-child .context-sort { width: auto; justify-content: flex-start; }
 .ct-table td button, .ct-table th button[aria-expanded] { border: 0; background: none; padding: 0; cursor: pointer; color: inherit; }
 .ct-seo .ct-table th:first-child { width: 27%; }
 .ct-seo .ct-table :is(th,td):nth-child(2) { width: auto; text-align: right; }

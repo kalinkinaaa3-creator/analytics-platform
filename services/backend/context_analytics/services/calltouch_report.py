@@ -55,6 +55,7 @@ def report(params, seo):
     selected = selection("sources")
     chosen_campaigns = selection("campaigns")
     chosen_groups = selection("groups")
+    day_types = set() if seo else selection("day_types") & {"workdays", "weekends"}
     if end < start or grain not in (("year", "month") if seo else ("year", "month", "day")):
         raise ValidationError("Некорректный период или детализация.")
     site = os.getenv("CALLTOUCH_IPLAST_SITE_ID", "").strip()
@@ -72,7 +73,7 @@ def report(params, seo):
         raise ValidationError("ID проекта в контейнере Django не совпадает с загруженным проектом Calltouch.")
     key = None
     if state and state.updated_at:
-        scope = hashlib.sha256(json.dumps([sorted(items) for items in (selected, chosen_campaigns, chosen_groups)]).encode()).hexdigest()
+        scope = hashlib.sha256(json.dumps([sorted(items) for items in (selected, chosen_campaigns, chosen_groups, day_types)]).encode()).hexdigest()
         key = f"ct:report:v3:{site}:{state.updated_at.isoformat()}:{int(seo)}:{start}:{end}:{grain}:{scope}"
         cached = cache.get(key)
         if cached is not None:
@@ -84,6 +85,9 @@ def report(params, seo):
     campaigns = {} if seo else dict(ContextCampaign.objects.filter(account="iplast").values_list("external_id", "name"))
     events = CalltouchEvent.objects.filter(site=site, medium="organic" if seo else "cpc",
         session_day__range=(start, end), deleted=False)
+    if len(day_types) == 1:
+        weekdays = range(1, 6) if "workdays" in day_types else (6, 7)
+        events = events.filter(session_day__iso_week_day__in=weekdays)
     options = set()
     campaign_options = set()
     group_options = set()
@@ -137,7 +141,8 @@ def report(params, seo):
         cursor = max(START, start)
         stop = min(today(), end)
         while cursor <= stop:
-            series.setdefault(cursor.isoformat()[:{"year": 4, "month": 7, "day": 10}[grain]], {})
+            if grain != "day" or len(day_types) != 1 or cursor.isoweekday() in weekdays:
+                series.setdefault(cursor.isoformat()[:{"year": 4, "month": 7, "day": 10}[grain]], {})
             if grain == "year":
                 cursor = date(cursor.year + 1, 1, 1)
             elif grain == "month":

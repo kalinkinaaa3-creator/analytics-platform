@@ -43,6 +43,7 @@ export function RefreshInfoTooltip({ children, lastUpdated, averageSeconds, aver
 }
 
 const DASHBOARD_INFO = [
+  [".ct-filters", { schedule: "ежедневно в 07:20 МСК. По воскресеньям в 12:20 МСК — дополнительная сверка", averageText: "—" }],
   [".context-dashboard", { schedule: "ежедневно, включая субботу и воскресенье, в 06:50 МСК", endpoint: "/v1/context/refresh/state/", averageText: "ориентировочно 1–3 мин" }],
   [".seo-dashboard:not([data-dashboard-type])", { schedule: "ежедневно, включая субботу и воскресенье, в 06:40 МСК", endpoint: "/v1/seo/refresh/state/", averageText: "ориентировочно 1–3 мин" }],
   [".crm-dashboard", { schedule: "пн–сб в 03:10 и 15:10 МСК; вс в 10:00 — дополнительная сверка за последние 14 дней", endpoint: "/v1/bitrix24/dashboard/refresh/", averageText: "ориентировочно 5–7 мин" }],

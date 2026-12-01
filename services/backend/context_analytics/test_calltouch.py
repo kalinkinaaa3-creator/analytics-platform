@@ -132,6 +132,21 @@ class CalltouchTest(TestCase):
             self.assertEqual(rows[1][-4:], (1, 12.34, 1, 12.34))
             self.assertEqual(rows[1][:-5], ("https://example.test/a",) if seo else ("42", "Поддоны"))
 
+    def test_context_day_mode_uses_session_date(self):
+        orders = [dict(self.order, orderId=i, visit=dict(self.visit, medium="cpc", visitDate=day))
+                  for i, day in enumerate(["20/11/2026", "21/11/2026"], 1)]
+        with patch.object(calltouch, "fetch_page", side_effect=lambda url, params, journal:
+            {"recordsTotal": len(orders), "records": orders} if journal == "orders"
+            else {"recordsTotal": 0, "records": []}):
+            self.replay()
+        params = {"grain": "day", "date_from": "2026-11-20", "date_to": "2026-11-21"}
+        self.assertEqual(report(params, False)["total"]["orders"], 2)
+        for mode, day in [("workdays", "2026-11-20"), ("weekends", "2026-11-21")]:
+            data = report(dict(params, day_types=[mode]), False)
+            self.assertEqual(data["total"]["orders"], 1)
+            self.assertEqual([point["period"] for point in data["series"]], [day])
+            self.assertEqual(data["dimensions"]["campaign"][0]["orders"], 1)
+
     def test_partial_orders_page_rolls_back_calls_and_cursor(self):
         def partial(url, query, journal):
             if journal == "calls":

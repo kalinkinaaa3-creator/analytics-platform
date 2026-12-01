@@ -4,6 +4,7 @@ import { LoadingBlock } from "./ReportLoadingBlock";
 import { RegionPie, SeriesChart } from "./seoAnalytics/SeoCharts";
 import { DashboardMultiSelect } from "../components/DashboardMultiSelect";
 import { SortHeader, sortRows } from "./contextAnalytics/TableSorting";
+import { DayTypeToggle } from "./contextAnalytics/DayTypeToggle";
 import "./calltouch.css";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { getContextReport } from "../api/contextAnalyticsApi";
@@ -40,10 +41,11 @@ function Table({ title, rows = [], groups, total }) {
         onClick={() => toggle(visible.map((row) => row.name), open)}>{open ? "[-]" : "[+]"}</button>} />
       {groups && <th>Группа объявлений</th>}{metrics.map(([key, name]) =>
         <SortHeader key={key} className="ct-number" label={name} sortKey={key} sort={sort} setSort={changeSort} defaultDirection="desc" />)}</tr></thead>
-      <tbody>{visible.map((row) => <Fragment key={row.name}><tr className={groups ? "context-campaign-row" : ""}>
+      <tbody>{visible.map((row, index) => <Fragment key={row.name}><tr className={groups ? "context-campaign-row" : ""}>
         <td title={row.name}>{groups && <button type="button" className="context-tree-toggle" aria-label={row.name} aria-expanded={expanded.has(row.name)}
           onClick={() => toggle([row.name], expanded.has(row.name))}>{expanded.has(row.name) ? "[-]" : "[+]"}</button>} {!groups && /^https?:\/\//i.test(row.name)
-            ? <a href={row.name} target="_blank" rel="noopener noreferrer">{row.name}</a> : row.name}</td>
+            ? <div className="ct-landing-link"><span className="seo-landing-rank">{(current - 1) * 20 + index + 1}</span>
+                <a className="seo-landing-url" href={row.name} title={row.name} target="_blank" rel="noopener noreferrer">{row.name}</a></div> : row.name}</td>
         {groups && <td />}{cells(row)}</tr>
         {groups && expanded.has(row.name) && sortRows(groups[row.name] || [], sort).map((group) => <tr className="context-group-row" key={group.name}>
           <td title={row.name}>{row.name}</td><td title={group.name}>{group.name}</td>{cells(group)}</tr>)}</Fragment>)}
@@ -62,6 +64,7 @@ export function CalltouchReport({ seo = false }) {
   const [sources, setSources] = useState([]);
   const [campaigns, setCampaigns] = useState([]);
   const [groups, setGroups] = useState([]);
+  const [dayTypes, setDayTypes] = useState(["workdays", "weekends"]);
   const [campaignOptions, setCampaignOptions] = useState([]);
   const [groupOptions, setGroupOptions] = useState([]);
   const [exporting, setExporting] = useState(false);
@@ -116,20 +119,20 @@ export function CalltouchReport({ seo = false }) {
     setData(null);
     setError("");
     const get = seo ? getSeoReport : getContextReport;
-    get("calltouch", { date_from: range.start, date_to: range.end, grain: seo ? "month" : "day", sources, campaigns, groups })
+    get("calltouch", { date_from: range.start, date_to: range.end, grain: seo ? "month" : "day", sources, campaigns, groups, day_types: seo ? [] : dayTypes })
       .then((result) => { if (active) {
         setData(result); setOptions(result.sources || []);
         setCampaignOptions(result.campaigns || []); setGroupOptions(result.ad_groups || []);
       } })
       .catch((err) => { if (active) setError(String(err.response?.data?.detail || err.response?.data || "Не удалось загрузить данные Calltouch.")); });
     return () => { active = false; };
-  }, [range, sources, campaigns, groups, seo, revision]);
+  }, [range, sources, campaigns, groups, dayTypes, seo, revision]);
   async function download() {
     setExporting(true);
     setRefreshError("");
     try {
       const params = new URLSearchParams({ download: "xlsx", date_from: range.start, date_to: range.end, grain: seo ? "month" : "day" });
-      for (const [field, values] of Object.entries({ sources, campaigns, groups })) {
+      for (const [field, values] of Object.entries({ sources, campaigns, groups, day_types: seo ? [] : dayTypes })) {
         values.forEach((name) => params.append(field, name));
       }
       const response = await api.get(`/v1/${seo ? "seo" : "context"}/reports/calltouch/`, { params, responseType: "blob" });
@@ -146,18 +149,19 @@ export function CalltouchReport({ seo = false }) {
   const updated = data?.updated ? new Date(data.updated).toLocaleString("ru-RU", {
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow",
   }) : "—";
-  return <><section className="seo-filters ct-filters"><div className="seo-toolbar">
+  return <><section className="seo-filters ct-filters" data-last-updated={data?.updated || ""}><div className="seo-toolbar">
     <button type="button" disabled={!data?.updated || exporting} onClick={download}>{exporting ? "Экспорт…" : "Экспорт"}</button>
-    <button type="button" disabled={launching || running} title={data?.updated ? `Последнее успешное обновление Calltouch: ${updated} МСК` : "Дата обновления Calltouch пока недоступна"} onClick={refresh}>
+    <button type="button" disabled={launching || running} title={data?.updated ? `Данные актуальны на: ${updated} МСК` : "Данные ещё не обновлялись"} onClick={refresh}>
       {launching || running ? "Обновление…" : "Обновить"}</button>
-    <button type="button" onClick={() => { setRange(defaultRange()); setMetric("calls"); setSources([]); setCampaigns([]); setGroups([]); setReset((n) => n + 1); }}>Очистить</button>
+    <button type="button" onClick={() => { setRange(defaultRange()); setMetric("calls"); setSources([]); setCampaigns([]); setGroups([]); setDayTypes(["workdays", "weekends"]); setReset((n) => n + 1); }}>Очистить</button>
     </div><div className="seo-filter-grid">
     <AnalyticsSingleSelect label="Показатель" options={metrics.map(([id, name]) => ({ id, name }))} value={metric} onChange={setMetric} />
     <DashboardMultiSelect label={seo ? "Поисковая система" : "Источник"} options={options} selected={sources}
       onApply={(values) => { setSources(values); setCampaigns([]); setGroups([]); }} />
     {!seo && <><DashboardMultiSelect label="Название кампании" options={campaignOptions} selected={campaigns}
       onApply={(values) => { setCampaigns(values); setGroups([]); }} />
-      <DashboardMultiSelect label="Группа объявлений" options={groupOptions} selected={groups} onApply={setGroups} /></>}
+      <DashboardMultiSelect label="Группа объявлений" options={groupOptions} selected={groups} onApply={setGroups} />
+      <DayTypeToggle value={dayTypes} onChange={setDayTypes} /></>}
     <DateRangePicker start={range.start} end={range.end} onChange={setRange} />
     </div></section>{refreshError && <p role="alert">{refreshError}</p>}{error ? <p role="alert">{error}</p> : !data ? <LoadingBlock />
       : !data.updated ? <p>Данные Calltouch ещё не загружены.</p> : <>

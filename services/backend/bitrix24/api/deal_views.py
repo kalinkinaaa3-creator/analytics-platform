@@ -124,7 +124,7 @@ def rows_for(section, data, filters):
 
 DEAL_EXPORT_COLUMNS = [
     ("deal_id", "ID сделки"), ("lead_id", "ID лида"), ("title", "Наименование сделки"),
-    ("client_name", "Название клиента"), ("client_inn", "ИНН"),
+    ("client_name", "Наименование клиента"), ("client_inn", "ИНН клиента"),
     ("is_return_customer", "Повторная сделка"),
     ("manager_name", "Менеджер"), ("department_name", "Подразделение"),
     ("category_name", "Воронка"), ("stage_name", "Стадия"), ("source_name", "Источник"),

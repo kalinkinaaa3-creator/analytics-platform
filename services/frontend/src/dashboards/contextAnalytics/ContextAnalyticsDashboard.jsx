@@ -1,3 +1,4 @@
+import { DayTypeToggle } from "./DayTypeToggle";
 import { LoadingBlock } from "../ReportLoadingBlock";
 import { sortRows, SortHeader } from "./TableSorting";
 import { CalltouchReport } from "../CalltouchReport";
@@ -50,10 +51,7 @@ function Toast({ message, type, close }) {
 }
 
 
-function DayTypeToggle({ value = [], onChange }) {
-  const toggle = (key) => { const selected = new Set(value); if (selected.has(key)) { if (selected.size > 1) selected.delete(key); } else selected.add(key); onChange(["workdays", "weekends"].filter((item) => selected.has(item))); };
-  return <fieldset className="context-day-types"><legend>Режим</legend><button type="button" className={value.includes("workdays") ? "is-active" : ""} aria-pressed={value.includes("workdays")} onClick={() => toggle("workdays")}>Рабочие</button><button type="button" className={value.includes("weekends") ? "is-active" : ""} aria-pressed={value.includes("weekends")} onClick={() => toggle("weekends")}>Выходные</button></fieldset>;
-}
+
 
 function toggleSeries(setHidden, name) { setHidden((old) => { const next = new Set(old); if (next.has(name)) next.delete(name); else next.add(name); return next; }); }
 function InteractiveLegend({ hidden, setHidden, payload, preserveOrder = false }) { return <Legend payload={payload} itemSorter={preserveOrder ? () => 0 : undefined} wrapperStyle={{ cursor: "pointer" }} formatter={(value) => <span className={hidden.has(value) ? "context-legend-hidden" : ""}>{value}</span>} onClick={({ value }) => toggleSeries(setHidden, value)} />; }
