@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand
 from django.db import connection
 
 from context_analytics.services.refresh import DEFAULT_INCREMENTAL_DAYS
+from seo_analytics.services.accounts import history_start
 from django.utils import timezone
 import json
 
@@ -642,7 +643,7 @@ def check_context_analytics_health(cursor, today, problems, ok):
             SELECT id, status,
                    (started_at AT TIME ZONE 'Europe/Moscow')::date,
                    (finished_at AT TIME ZONE 'Europe/Moscow')::date,
-                   stats, COALESCE(error, ''), started_at, finished_at
+                   stats, COALESCE(error, ''), started_at, finished_at, account
             FROM "{run_table}"
             WHERE trigger = %s
             ORDER BY started_at DESC, id DESC
@@ -654,7 +655,7 @@ def check_context_analytics_health(cursor, today, problems, ok):
         if latest_run is None:
             local_problems.append(f"{name}: отсутствуют плановые запуски")
         else:
-            run_id, status, started_date, finished_date, stats, error_text, started_at, finished_at = latest_run
+            run_id, status, started_date, finished_date, stats, error_text, started_at, finished_at, account = latest_run
             if isinstance(stats, str):
                 try:
                     stats = json.loads(stats)
@@ -682,18 +683,22 @@ def check_context_analytics_health(cursor, today, problems, ok):
                 if int((stats or {}).get(key) or 0) <= 0:
                     local_problems.append(f"{name}: запуск #{run_id}, {key}={(stats or {}).get(key)}")
             initial_backfill = bool((stats or {}).get("initial_backfill"))
-            expected_run_start = max(
-                date(2024, 1, 1),
+            earliest_available = max(
+                history_start(account),
                 date(today.year - 3, today.month, 1),
-            ).isoformat() if initial_backfill else window_start.isoformat()
+            )
+            expected_run_start = (
+                earliest_available if initial_backfill else max(earliest_available, window_start)
+            ).isoformat()
             actual_run_start = (stats or {}).get("date_from")
             invalid_start = actual_run_start != expected_run_start if initial_backfill else (
                 not actual_run_start or actual_run_start > expected_run_start
             )
             if invalid_start or (stats or {}).get("date_to") != yesterday.isoformat():
+                start_rule = "ожидаемое начало" if initial_backfill else "начало не позднее"
                 local_problems.append(
                     f"{name}: запуск #{run_id} обновил окно {(stats or {}).get('date_from')}.."
-                    f"{(stats or {}).get('date_to')}, начало должно быть не позднее {expected_run_start}, "
+                    f"{(stats or {}).get('date_to')}, {start_rule} {expected_run_start}, "
                     f"конец={yesterday}"
                 )
             if not table_exists(cursor, request_log_table):
@@ -1164,8 +1169,6 @@ class Command(BaseCommand):
                 "Проверка завершена: по настроенным таблицам критичных проблем не найдено."
             )
 
-            if calltouch:
-                message += "\n" + calltouch
             logger.info(message)
             send_bitrix_message(
                 message,
