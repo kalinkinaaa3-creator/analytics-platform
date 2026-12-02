@@ -529,6 +529,32 @@ def _dependent_options(filters):
     }
 
 
+def criteria_page(report, campaign_ids=None):
+    rows = report["rows"]
+    if campaign_ids is not None:
+        return {"rows": [row for row in rows if row["campaign_id"] in campaign_ids]}
+
+    index = {}
+    for row in rows:
+        key = (row["campaign_id"], row["campaign"] or "Не определено")
+        if key not in index:
+            index[key] = {"campaign_id": key[0], "campaign": key[1],
+                          "impressions": 0, "clicks": 0, "cost": 0, "leads": 0}
+        for field in ("impressions", "clicks", "cost", "leads"):
+            index[key][field] += row[field]
+    campaigns = list(index.values())
+    for item in campaigns:
+        clicks, cost, leads, impressions = (item[k] for k in ("clicks", "cost", "leads", "impressions"))
+        item.update(ctr=clicks * 100 / impressions if impressions else None,
+                    cpc=cost / clicks if clicks else None,
+                    cr=leads * 100 / clicks if clicks else None,
+                    cpl=cost / leads if leads else None)
+    first = sorted(campaigns, key=lambda item: -item["leads"])[:20]
+    ids = {item["campaign_id"] for item in first}
+    return {**report, "campaign_index": campaigns, "loaded_ids": sorted(ids),
+            "rows": [row for row in rows if row["campaign_id"] in ids]}
+
+
 def get_report(page, filters):
     key = _cache_key(page, filters)
     cached = cache.get(key)
@@ -603,7 +629,7 @@ def get_report(page, filters):
             row["cpc"] = row["cost"] / row["clicks"] if row["clicks"] else None
             row["cr"] = row["leads"] * 100 / row["clicks"] if row["clicks"] else None
             row["cpl"] = row["cost"] / row["leads"] if row["leads"] else None
-        distributed = int(ch.execute(f"SELECT sum(clicks) FROM {CRITERIA_TABLE} WHERE {where}", params)[0][0] or 0)
+        distributed = sum(row["clicks"] for row in result["rows"])
         total = result["summary"]["clicks"]
         result["coverage"] = distributed * 100 / total if total else None
     result["meta"] = {"last_updated": result["summary"].pop("last_updated")}

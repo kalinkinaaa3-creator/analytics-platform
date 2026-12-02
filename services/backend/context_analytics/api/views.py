@@ -17,7 +17,7 @@ from context_analytics.services.refresh import (
     latest_state,
     launch,
 )
-from context_analytics.services.reporting import SUPPORTED_PAGES, get_options, get_report, normalize_query
+from context_analytics.services.reporting import SUPPORTED_PAGES, criteria_page, get_options, get_report, normalize_query
 from context_analytics.models import ContextExportRun
 from context_analytics.services.export_jobs import (
     ExportAlreadyRunning, export_directory, launch_export, state,
@@ -58,7 +58,13 @@ class ReportView(AccessMixin, APIView):
             filters = normalize_query(request.query_params)
         except ValueError as exc:
             raise ValidationError({"period": str(exc)})
-        return Response(get_report(page, filters))
+        report = get_report(page, filters)
+        if page == "criteria" and request.query_params.get("paged") == "1":
+            ids = request.query_params.getlist("detail_campaign")
+            if len(ids) > 20 or any(not value.isascii() or not value.isdigit() or len(value) > 20 for value in ids):
+                raise ValidationError({"detail_campaign": "Укажите до 20 ID кампаний."})
+            return Response(criteria_page(report, {int(value) for value in ids} if ids else None))
+        return Response(report)
 
 
 class ReportExportView(AccessMixin, APIView):

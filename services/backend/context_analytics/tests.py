@@ -1,3 +1,4 @@
+import unittest
 from django.test import SimpleTestCase
 
 from context_analytics.services.clickhouse import LIVE_TABLES, _validate_staged_tables
@@ -36,3 +37,26 @@ class ContextDirectMetricParsingTests(SimpleTestCase):
     def test_numeric_zero_remains_a_real_zero(self):
         self.assertEqual(_nullable_int({"Bounces": "0"}, "Bounces"), 0)
         self.assertEqual(_nullable_float({"AvgClickPosition": "0"}, "AvgClickPosition"), 0.0)
+
+
+class CriteriaPageTests(unittest.TestCase):
+    def test_paged_details_match_full_report(self):
+        from .services.reporting import criteria_page
+
+        rows = [
+            dict(campaign_id=i, campaign=f"Campaign {i}", ad_group_id=1,
+                 criterion_id=j, impressions=100, clicks=j, cost=j * 3.5, leads=i)
+            for i in range(25) for j in (1, 2)
+        ]
+        report = {"rows": rows, "summary": {"leads": sum(r["leads"] for r in rows)}}
+        first = criteria_page(report)
+        self.assertEqual(first["loaded_ids"], list(range(5, 25)))
+        self.assertEqual(first["summary"], report["summary"])
+        self.assertEqual(first["rows"], rows[10:])
+        other = criteria_page(report, set(range(5)))
+        self.assertEqual(other["rows"] + first["rows"], rows)
+        for group in first["campaign_index"]:
+            leads = 2 * group["campaign_id"]
+            self.assertEqual((group["leads"], group["clicks"], group["cost"]), (leads, 3, 10.5))
+            self.assertEqual(group["cr"], leads * 100 / 3)
+            self.assertEqual(group["cpl"], 10.5 / leads if leads else None)
