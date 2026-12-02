@@ -141,10 +141,10 @@ def sync(mode, start=None, end=None):
             calls = journal == "calls"
             first = start or START
             if incremental:
-                first = max(START, min(last - 7 * DAY, state.through - DAY) if calls
+                first = max(START, min(last - 14 * DAY, state.through - DAY) if calls
                             else state.through - 2 * DAY)
             elif state.through and mode == "weekly":
-                first = max(START, last - (29 if calls else 179) * DAY)
+                first = max(START, last - (59 if calls else 179) * DAY)
             bind = "session" if calls else "updateddate" if incremental else "createddate"
             for left, right in windows(first, last, calls):
                 batch = list(pages(site, token, journal, left, right, bind))

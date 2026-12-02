@@ -191,11 +191,15 @@ class CalltouchTest(TestCase):
         CalltouchSync.objects.create(site="17", through=checkpoint)
         with patch.object(calltouch, "today", return_value=last), patch.object(calltouch, "pages", return_value=[]) as load:
             calltouch.sync("weekly")
+            call_days = [call.args[3] for call in load.call_args_list if call.args[2] == "calls"]
+            self.assertEqual(call_days, [last - offset * calltouch.DAY for offset in range(59, -1, -1)])
             starts = [call.args[3] for call in load.call_args_list if call.args[2] == "orders"]
             self.assertEqual(min(starts), last - 179 * calltouch.DAY)
             self.assertEqual(CalltouchSync.objects.get().through, checkpoint)
             load.reset_mock()
             calltouch.sync("daily")
+            call_days = [call.args[3] for call in load.call_args_list if call.args[2] == "calls"]
+            self.assertEqual(call_days, [last - offset * calltouch.DAY for offset in range(14, -1, -1)])
             order_requests = [call.args for call in load.call_args_list if call.args[2] == "orders"]
             self.assertEqual(order_requests[0][3], checkpoint - 2 * calltouch.DAY)
             self.assertEqual(order_requests[0][-1], "updateddate")
