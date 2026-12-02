@@ -5,6 +5,12 @@ from seo_analytics.services.accounts import ACCOUNT_CHOICES
 
 
 class SeoGoal(models.Model):
+    class Dashboard(models.TextChoices):
+        SEO = "seo", "SEO"
+        CONTEXT = "context", "Контекстная реклама"
+        BOTH = "both", "Оба"
+
+    dashboard = models.CharField(max_length=7, choices=Dashboard.choices, default=Dashboard.BOTH)
     account = models.CharField(max_length=16, choices=ACCOUNT_CHOICES, default="iplast", db_index=True)
     external_id = models.BigIntegerField(db_index=True)
     name = models.CharField(max_length=255)

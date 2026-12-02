@@ -13,7 +13,7 @@ from context_analytics.services.clickhouse import (
     CRITERIA_GOAL_TABLE, CRITERIA_TABLE, GOAL_TABLE, PERFORMANCE_TABLE, VISITOR_TABLE, ensure_tables,
 )
 from seo_analytics.models import SeoGoal
-from seo_analytics.services.accounts import selected_accounts, validate_account, GOAL_NAMES, ACCOUNT_LABELS
+from seo_analytics.services.accounts import selected_accounts, validate_account, ACCOUNT_LABELS
 from seo_analytics.services.report_goals import goal_label, report_goals, goal_options
 
 

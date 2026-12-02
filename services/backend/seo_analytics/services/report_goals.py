@@ -1,7 +1,5 @@
-from django.db.models import Q
-
 from seo_analytics.models import SeoGoal
-from seo_analytics.services.accounts import DISPLAY_ACCOUNT_LABELS, GOAL_NAMES, selected_accounts
+from seo_analytics.services.accounts import DISPLAY_ACCOUNT_LABELS, selected_accounts
 
 
 def goal_label(goal):
@@ -9,11 +7,12 @@ def goal_label(goal):
 
 
 def configured_goals(filters, *, context=False):
-    goals = SeoGoal.objects.filter(
-        account__in=selected_accounts(filters.get("account", "all")), is_active=True,
-    )
-    legacy = Q(name=GOAL_NAMES[-1]) | Q(account="iplast", external_id=234432026)
-    return goals.exclude(legacy if context else legacy & ~Q(account="iplast")).order_by("position", "id")
+    dashboard = SeoGoal.Dashboard.CONTEXT if context else SeoGoal.Dashboard.SEO
+    return SeoGoal.objects.filter(
+        account__in=selected_accounts(filters.get("account", "all")),
+        is_active=True,
+        dashboard__in=(dashboard, SeoGoal.Dashboard.BOTH),
+    ).order_by("position", "id")
 
 
 def report_goals(filters, *, context=False):

@@ -10,7 +10,6 @@ ALL = "all"
 ACCOUNT_CHOICES = ((IPLAST, "Айпласт"), (MARKET, "Маркет"))
 ACCOUNT_LABELS = dict(ACCOUNT_CHOICES)
 DISPLAY_ACCOUNT_LABELS = {IPLAST: "Айпласт", MARKET: "Селектмаркет"}
-GOAL_NAMES = ("Формы с сайта", "MQL Calltouch", "SQL Calltouch", "Все цели (Old)")
 
 
 def validate_account(value, *, allow_all=False):

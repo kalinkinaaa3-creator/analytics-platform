@@ -112,11 +112,25 @@ class AccountConfigurationTests(TestCase):
         self.assertEqual(self.market.name, "Формы с сайта")
         self.assertEqual(self.market.position, 80)
 
-    def test_old_goal_is_only_in_seo_and_iplast(self):
-        SeoGoal.objects.create(account="iplast", external_id=303, name="Все цели (Old)")
-        self.assertEqual(len(report_goals({"account": "all"})), 3)
-        self.assertEqual(len(report_goals({"account": "market"})), 1)
-        self.assertEqual(len(report_goals({"account": "all"}, context=True)), 2)
+    def test_goal_dashboard_selection_and_legacy_upload(self):
+        headers = ["goal_id", "Наименование для отражения", "Кабинет", "Где отображать"]
+        old = SeoGoal.objects.create(account="iplast", external_id=234432026, name="Все цели (Old)")
+        rows = [[old.external_id, old.name, "Айпласт", "both"],
+                [101, self.iplast.name, "Айпласт", "context"],
+                [202, self.market.name, "Селектмаркет", "seo"]]
+        load_configuration(workbook(headers, rows), "goals")
+        load_configuration(workbook(headers[:3], [rows[2][:3]]), "goals")
+        filters = {"account": "all"}
+        self.assertEqual({g.external_id for g in report_goals(filters)}, {old.external_id, 202})
+        self.assertEqual({g.external_id for g in report_goals(filters, context=True)}, {old.external_id, 101})
+        book = load_workbook(build_configuration_workbook("goals"))
+        self.assertEqual(book["Загрузка"]["D1"].value, headers[-1])
+        self.assertIn('"seo,context,both"', [v.formula1 for v in book["Загрузка"].data_validations.dataValidation])
+        self.assertEqual({row[0]: row[3] for row in list(book.worksheets[1].values)[1:]},
+                         {old.external_id: "both", 101: "context", 202: "seo"})
+        for value in ("", "other"):
+            with self.assertRaises(ValueError):
+                load_configuration(workbook(headers, [[101, self.iplast.name, "Айпласт", value]]), "goals")
 
     def test_selected_goal_filter_uses_account_and_id_pairs(self):
         filters = normalize_query(QueryDict("account=all&goal=" + "Формы с сайта"))

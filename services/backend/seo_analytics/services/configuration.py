@@ -16,6 +16,7 @@ from seo_analytics.services.accounts import DISPLAY_ACCOUNT_LABELS, account_from
 
 
 HEADER_FILL = PatternFill("solid", fgColor="DDE4D8")
+GOAL_HEADERS = ["goal_id", "Наименование для отражения", "Кабинет", "Где отображать"]
 CONFIG_GOALS = "goals"
 CONFIG_BRANDS = "brand-masks"
 
@@ -64,12 +65,12 @@ def build_configuration_workbook(kind):
     actual = workbook.create_sheet("Актуальные")
 
     if kind == CONFIG_GOALS:
-        headers = ["goal_id", "Наименование для отражения", "Кабинет"]
+        headers = GOAL_HEADERS
         upload.append(headers)
         actual.append(headers)
         for goal in SeoGoal.objects.filter(is_active=True).order_by("position", "id"):
-            actual.append([goal.external_id, _excel_safe(goal.name), DISPLAY_ACCOUNT_LABELS[goal.account]])
-        widths = {"A": 18, "B": 42, "C": 20}
+            actual.append([goal.external_id, _excel_safe(goal.name), DISPLAY_ACCOUNT_LABELS[goal.account], goal.dashboard])
+        widths = {"A": 18, "B": 42, "C": 20, "D": 20}
         account_column = "C"
     else:
         headers = ["Брендовая маска", "Кабинет"]
@@ -95,6 +96,14 @@ def build_configuration_workbook(kind):
         validation.errorStyle = "stop"
         sheet.add_data_validation(validation)
         validation.add(f"{account_column}2:{account_column}1048576")
+        if kind == CONFIG_GOALS:
+            choices = ",".join(SeoGoal.Dashboard.values)
+            dashboard_rule = DataValidation(type="list", formula1=f'"{choices}"', allow_blank=False)
+            dashboard_rule.error = "Выберите seo, context или both."
+            dashboard_rule.showErrorMessage = True
+            dashboard_rule.errorStyle = "stop"
+            sheet.add_data_validation(dashboard_rule)
+            dashboard_rule.add("D2:D1048576")
     _style_sheet(upload, widths)
     _style_sheet(actual, widths)
 
@@ -109,12 +118,14 @@ def _read_goals(sheet):
         header = [str(value or "").strip() for value in next(sheet.iter_rows(values_only=True))]
     except StopIteration:
         raise ValueError("Лист «Загрузка» пуст.")
-    expected = ["goal_id", "Наименование для отражения", "Кабинет"]
-    if header[:3] != expected:
-        raise ValueError(f"Первая строка листа «Загрузка» должна быть: {', '.join(expected)}.")
+    while header and not header[-1]:
+        header.pop()
+    if header not in (GOAL_HEADERS, GOAL_HEADERS[:3]):
+        raise ValueError(f"Проверьте заголовки листа «Загрузка»: {', '.join(GOAL_HEADERS)}.")
+    has_dashboard = header == GOAL_HEADERS
     values, seen, names = [], set(), set()
     for row_number, row in enumerate(sheet.iter_rows(min_row=2, values_only=True), 2):
-        if not any(value not in (None, "") for value in row[:3]):
+        if not any(value not in (None, "") for value in row):
             continue
         try:
             external_id = int(row[0])
@@ -133,7 +144,10 @@ def _read_goals(sheet):
             raise ValueError(f"Строка {row_number}: наименование цели повторяется в кабинете.")
         names.add(name_key)
         seen.add((account, external_id))
-        values.append((account, external_id, name))
+        dashboard = str(row[3] or "").strip().lower() if has_dashboard else None
+        if has_dashboard and dashboard not in SeoGoal.Dashboard.values:
+            raise ValueError(f"Строка {row_number}: выберите seo, context или both.")
+        values.append((account, external_id, name, dashboard))
     if not values:
         raise ValueError("Лист «Загрузка» не содержит целей.")
     return values, seen
@@ -199,7 +213,7 @@ def load_configuration(file_obj, kind):
         if kind == CONFIG_GOALS:
             goals, seen = _read_goals(workbook["Загрузка"])
             with transaction.atomic():
-                for position, (account, external_id, name) in enumerate(goals, 1):
+                for position, (account, external_id, name, dashboard) in enumerate(goals, 1):
                     goal = SeoGoal.objects.filter(account=account, external_id=external_id).first()
                     if goal is None or not goal.is_available:
                         if not has_goal_history(account, external_id):
@@ -207,10 +221,12 @@ def load_configuration(file_obj, kind):
                         if goal is None:
                             goal = SeoGoal.objects.create(account=account, external_id=external_id,
                                                          name=name, is_available=False)
+                    if dashboard is not None:
+                        goal.dashboard = dashboard
                     goal.name = name
                     goal.is_active = True
                     goal.position = position * 10
-                    goal.save(update_fields=("name", "is_active", "position", "date_update"))
+                    goal.save(update_fields=("name", "is_active", "position", "dashboard", "date_update"))
                 accounts = sorted({account for account, _ in seen})
                 for account in accounts:
                     ids = [external_id for owner, external_id in seen if owner == account]

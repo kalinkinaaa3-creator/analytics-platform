@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import date
 
 from seo_analytics.models import SeoGoal
-from seo_analytics.services.accounts import selected_accounts, GOAL_NAMES
+from seo_analytics.services.accounts import selected_accounts
 from seo_analytics.services.report_goals import goal_label, report_goals
 from seo_analytics.services.clickhouse import (
     CONVERSION_TABLE,
