@@ -20,6 +20,24 @@ const money = (key) => key === "revenue" || key === "ship_revenue";
 const wholeRubles = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
 const value = (key, n) => number.format(n) + (money(key) ? " ₽" : "");
+const chartIntervals = [["day", "День"], ["week", "Неделя"], ["month", "Месяц"]];
+
+function contextDynamics(series, metric, interval) {
+  const values = new Map();
+  for (const { period, sources } of series) {
+    let key = period;
+    if (interval === "month") key = period.slice(0, 7);
+    if (interval === "week") {
+      const monday = new Date(period + "T00:00:00Z");
+      monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+      key = monday.toISOString().slice(0, 10);
+    }
+    const value = Number(sources["Контекстная реклама"]?.[metric] || 0);
+    values.set(key, (values.get(key) || 0) + value);
+  }
+  return Array.from(values, ([period, value]) => ({ period, [metric]: value }));
+}
+
 function Table({ title, rows = [], groups, total }) {
   const [sort, setSort] = useState({ key: "calls", direction: "desc" });
   const [expanded, setExpanded] = useState(new Set());
@@ -62,6 +80,7 @@ function defaultRange() {
 
 export function CalltouchReport({ seo = false }) {
   const [range, setRange] = useState(defaultRange);
+  const [interval, setIntervalMode] = useState("week");
   const [metric, setMetric] = useState("calls");
   const [sources, setSources] = useState([]);
   const [rawSources, setRawSources] = useState([]);
@@ -162,7 +181,7 @@ export function CalltouchReport({ seo = false }) {
     <button type="button" disabled={!data?.updated || exporting} onClick={download}>{exporting ? "Экспорт…" : "Экспорт"}</button>
     <button type="button" disabled={launching || running} title={data?.updated ? `Данные актуальны на: ${updated} МСК` : "Данные ещё не обновлялись"} onClick={refresh}>
       {launching || running ? "Обновление…" : "Обновить"}</button>
-    <button type="button" onClick={() => { setRange(defaultRange()); setMetric("calls"); setSources([]); setRawSources([]); setCities([]); setCampaigns([]); setGroups([]); setDayTypes(["workdays", "weekends"]); setReset((n) => n + 1); }}>Очистить</button>
+    <button type="button" onClick={() => { setRange(defaultRange()); setIntervalMode("week"); setMetric("calls"); setSources([]); setRawSources([]); setCities([]); setCampaigns([]); setGroups([]); setDayTypes(["workdays", "weekends"]); setReset((n) => n + 1); }}>Очистить</button>
     </div><div className="seo-filter-grid">
     <AnalyticsSingleSelect label="Показатель" options={metrics.map(([id, name]) => ({ id, name }))} value={metric} onChange={setMetric} />
     <DashboardMultiSelect label={seo ? "Поисковая система" : "Источник"} options={options} selected={sources}
@@ -183,10 +202,14 @@ export function CalltouchReport({ seo = false }) {
           <RegionPie title={seo ? "Города" : "Устройства"} metric={metric}
             rows={(dims[seo ? "city" : "device"] || []).map((row) => ({ ...row, dimensions: [{ name: row.name }] }))} />
           <SeriesChart title={seo ? "Динамика показателя по поисковым системам" : "Динамика показателя"}
-            series={(seo ? (sources.length ? sources : options) : [metrics.find(([id]) => id === metric)[1]])
-              .map((name) => ({ name, points: data.series.map((point) => ({ period: point.period,
-                [metric]: point.sources[seo ? name : "Контекстная реклама"]?.[metric] || 0 })) }))}
-            metric={metric} normalizeNames={false} sparseLabels includeFirstLabel daily={!seo} defaultHiddenNames={seo ? ["Прочие"] : []} />
+            headerAction={!seo && <div className="ct-chart-interval" role="group" aria-label="Группировка динамики">
+              {chartIntervals.map(([id, label]) => <button type="button" key={id} aria-pressed={interval === id}
+                onClick={() => setIntervalMode(id)}>{label}</button>)}
+            </div>}
+            series={seo ? (sources.length ? sources : options).map((name) => ({
+              name, points: data.series.map((point) => ({ period: point.period, [metric]: point.sources[name]?.[metric] || 0 })),
+            })) : [{ name: metrics.find(([id]) => id === metric)[1], points: contextDynamics(data.series, metric, interval) }]}
+            metric={metric} normalizeNames={false} sparseLabels includeFirstLabel daily={!seo && interval !== "month"} defaultHiddenNames={seo ? ["Прочие"] : []} />
           <Table title={seo ? "Страницы входа" : "Кампании и группы объявлений"} rows={seo ? dims.landing : dims.campaign}
             groups={seo ? undefined : data.groups} total={data.total} />
         </section>}</>}</>;
