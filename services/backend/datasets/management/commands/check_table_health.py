@@ -993,7 +993,7 @@ class Command(BaseCommand):
         ok = []
 
         with connection.cursor() as cursor:
-            calltouch = check_calltouch_health(cursor, timezone.now(), problems)
+            check_calltouch_health(cursor, timezone.now(), problems)
             for check in TABLE_CHECKS:
                 name = check["name"]
                 table = check["table"]
@@ -1153,8 +1153,6 @@ class Command(BaseCommand):
                 + "\n".join(f"- {problem}" for problem in problems)
             )
 
-            if calltouch:
-                message += "\n" + calltouch
             logger.warning(message)
             send_bitrix_message(
                 message,
