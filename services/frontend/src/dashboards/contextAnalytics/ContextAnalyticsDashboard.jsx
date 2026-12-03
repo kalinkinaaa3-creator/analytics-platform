@@ -441,6 +441,7 @@ export function ContextAnalyticsDashboard({ dashboard }) {
       return;
     }
     summaryTablePopupOpen = false;
+    setLoading(!["home", "calltouch"].includes(next));
     setFilters(defaults());
     setPage(next);
     setMenuOpen(false);

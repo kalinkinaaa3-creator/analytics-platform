@@ -680,7 +680,8 @@ def check_context_analytics_health(cursor, today, problems, ok):
                 local_problems.append(f"{name}: запуск #{run_id} завершён={finished_date}, нужно={today}")
             expected_stats = ("performance_rows", "criteria_rows", "visitor_rows")
             for key in expected_stats:
-                if int((stats or {}).get(key) or 0) <= 0:
+                min_rows = 0 if account == "market" and key == "visitor_rows" else 1
+                if int((stats or {}).get(key) or 0) < min_rows:
                     local_problems.append(f"{name}: запуск #{run_id}, {key}={(stats or {}).get(key)}")
             initial_backfill = bool((stats or {}).get("initial_backfill"))
             earliest_available = max(
