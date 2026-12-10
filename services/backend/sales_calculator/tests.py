@@ -289,6 +289,15 @@ class CalculationTests(UnitTestCase):
             self.assertIn("500", ws["D4"].value)
             self.assertEqual(export_document(result, config, mode, "pdf").read(4), b"%PDF")
 
+    def test_production_location_placeholder_in_exports(self):
+        from openpyxl import load_workbook
+        result = self.run_order(1, production_location="Actual location")
+        config = validate_config({"simple_columns": ["code", "production_location"]})
+        sheet = load_workbook(export_document(result, config, "simple", "xlsx")).active
+        self.assertEqual(sheet["C3"].value, "Место производства")
+        self.assertEqual(sheet["C4"].value, "Скоро")
+        self.assertEqual(export_document(result, config, "simple", "pdf").read(4), b"%PDF")
+
     def run_order(self, quantity, **changes):
         return calculate({"1": product(**changes)}, [{"product_key": 1, "quantity": quantity}], {})
 

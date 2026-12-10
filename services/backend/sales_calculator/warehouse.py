@@ -102,7 +102,7 @@ def build_rows(day, stock_available):
                 p.retail, p.small, p.medium, p.large, p.distr, p.distr_1, p.price_list AS price_list,
                 (b.date_add >= %s) AS website_available,
                 b.url, b.color, b.image, b.name, n.nom AS name_1c,
-                n.nom_view, n.nom_category, n.nom_group, n.nom_cn_fea, n.quantity_eurotruck
+                n.production_location, n.nom_view, n.nom_category, n.nom_group, n.nom_cn_fea, n.quantity_eurotruck
             FROM b JOIN p ON p.code=b.code_1c LEFT JOIN n ON n.nom_code=b.code_1c
         """, [day_end, day, day_start])
         keys = [d[0] for d in cursor.description]

@@ -73,6 +73,7 @@ def normalize_nomenclature_record(record):
     return Nomenclature(
         nom_code=clean_int(record.get("nom_code"), default=0),
 
+        production_location=clean_str(record.get("production_location"), default=""),
         nom=clean_str(record.get("nom"), default="-"),
         nom_article=clean_str(record.get("nom_article"), default="-"),
 

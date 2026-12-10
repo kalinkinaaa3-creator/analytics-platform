@@ -1771,6 +1771,8 @@ class RevenueSales(models.Model):
 
 
 class Nomenclature(models.Model):
+    production_location = models.TextField("Место производства", blank=True, default="")
+
     nom_code = models.IntegerField(
         db_index=True,
         verbose_name="Код номенклатуры",

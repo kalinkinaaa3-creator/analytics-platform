@@ -28,6 +28,7 @@ WAREHOUSES = [
 ]
 BASE_COLUMNS = {"image": "Изображение", "code": "Артикул",
                 "name": "Номенклатура прайс-листа", "name_1c": "Номенклатура (артикул)",
+                "production_location": "Место производства",
                 "characteristics": "Характеристики", "logistics": "Логистика", "quantity": "Количество"}
 FULL_COLUMNS = {**BASE_COLUMNS, "price_type": "Тип цены", "unit_net": "Цена руб. без НДС",
                 "sum_net": "Сумма руб. без НДС", "unit_gross": "Цена руб. с НДС",

@@ -68,6 +68,8 @@ def comparison_column(row, key):
 
 
 def display(row, key, config):
+    if key == "production_location":
+        return "Скоро"
     if comparison_column(row, key):
         return "\n".join(
             f"{region}: {price_text(values[key]) if values.get(key) is not None else '—'}"
