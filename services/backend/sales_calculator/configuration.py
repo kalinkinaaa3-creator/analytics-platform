@@ -29,7 +29,7 @@ WAREHOUSES = [
 BASE_COLUMNS = {"image": "Изображение", "code": "Артикул",
                 "name": "Номенклатура прайс-листа", "name_1c": "Номенклатура (артикул)",
                 "production_location": "Место производства",
-                "characteristics": "Характеристики", "logistics": "Логистика", "quantity": "Количество"}
+                "characteristics": "Характеристики", "logistics": "Логистика", "stocks": "Остатки", "quantity": "Количество"}
 FULL_COLUMNS = {**BASE_COLUMNS, "price_type": "Тип цены", "unit_net": "Цена руб. без НДС",
                 "sum_net": "Сумма руб. без НДС", "unit_gross": "Цена руб. с НДС",
                 "sum_gross": "Сумма руб. с НДС", "url": "На сайте"}
@@ -39,7 +39,8 @@ DEFAULTS = {
     "region": "", "vat": 22,
     "thresholds": [50000, 300000, 800000], "warning_threshold": 2200000,
     "characteristics": DEFAULT_CHARACTERISTICS, "logistics": DEFAULT_LOGISTICS,
-    "warehouses": WAREHOUSES, "full_columns": list(FULL_COLUMNS), "simple_columns": [key for key in SIMPLE_COLUMNS if key != "quantity"],
+    "warehouses": WAREHOUSES, "full_columns": [key for key in FULL_COLUMNS if key != "stocks"],
+    "simple_columns": [key for key in SIMPLE_COLUMNS if key not in ("stocks", "quantity")],
     "full_column_order": list(FULL_COLUMNS), "simple_column_order": list(SIMPLE_COLUMNS),
 }
 
@@ -70,6 +71,8 @@ def validate_config(data):
             raise ValueError(f"Некорректный список: {key}")
         # Keep positions of hidden columns; append future columns in default order.
         order = list(dict.fromkeys(order))
+        if "stocks" not in order and "logistics" in order:
+            order.insert(order.index("logistics") + 1, "stocks")
         if mode == "simple":
             # Insert newly available price columns after the existing price types.
             missing = [f"{tier}_{tax}" for tier in ("distr_1", "distr") for tax in ("net", "gross") if f"{tier}_{tax}" not in order]

@@ -381,6 +381,7 @@ export function SalesCalculatorDashboard() {
     if (key === "name") return row.price_list_name || row.name || "—";
     if (key === "code") return article(row.code);
     if (key === "production_location") return row.production_location || "—";
+    if (key === "stocks") return <StockDetails stocks={row.stocks} warehouses={config.warehouses} />;
     if (key === "image") return row.image ? <SalesProductImage className="sc-table-image" src={row.image} caption={row.name || row.name_1c} /> : "—";
     if (key === "quantity") return <input className="sc-quantity" aria-label={`Количество ${row.name}`} type="text" inputMode="numeric" pattern="[0-9]*" value={item.quantity} onChange={e => { const value = e.target.value; if (/^[0-9]*$/.test(value) && Number(value) <= 1000000000) updateItem(item.product_key, { quantity: value }); }} />;
     if (key === "price_type") return <select aria-label={`Тип цены ${row.name}`} value={item.price_type} onChange={e => updateItem(item.product_key, { price_type: e.target.value })}>{Object.entries(TYPES).map(([value, label]) => <option key={value} value={value}>{label}{value === "auto" && result ? ` · ${TYPES[result.automatic_type]}` : ""}</option>)}</select>;

@@ -65,6 +65,12 @@ class SettingsView(AccessView):
         return Response(config)
 
 
+def hide_outdated_stocks(rows, today):
+    for row in rows:
+        if row.get("calculation_date") != today:
+            row["stocks"] = None
+
+
 class ProductsView(AccessView):
     def get(self, request):
         # Shared data are always read from the published ClickHouse generation.
@@ -75,9 +81,7 @@ class ProductsView(AccessView):
             region = regions[0]
         rows = [p for p in products if p["region"] == region]
         today = timezone.localdate().isoformat()
-        for row in rows:
-            if row["calculation_date"] != today:
-                row["stocks"] = None
+        hide_outdated_stocks(rows, today)
         return Response({"products": rows, "regions": regions, "region": region,
                          "stale": any(p["calculation_date"] != today for p in rows),
                          "state": state_payload(), "can_refresh": True})
@@ -89,7 +93,9 @@ class CalculationView(AccessView):
         region = request.data.get("region") or config["region"]
         if not region:
             raise ValidationError("Выберите регион продажи")
-        products = {str(p["product_key"]): p for p in read_products(region)}
+        rows = read_products(region)
+        hide_outdated_stocks(rows, timezone.localdate().isoformat())
+        products = {str(p["product_key"]): p for p in rows}
         try:
             return calculate(products, request.data.get("items", []), config), config
         except (ValueError, TypeError, KeyError) as exc:

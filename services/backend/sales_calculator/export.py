@@ -82,6 +82,12 @@ def display(row, key, config):
     if key in ("characteristics", "logistics"):
         labels = CHARACTERISTICS if key == "characteristics" else LOGISTICS
         return "\n".join(f"{labels[k]}: {row.get(key, {}).get(k)}" for k in config[key] if row.get(key, {}).get(k) not in (None, ""))
+    if key == "stocks":
+        stocks = row.get("stocks")
+        if stocks is None:
+            return "Нет данных"
+        return "\n".join(f"{name}: {price_text(stocks[name])} шт." for name in config["warehouses"]
+                         if stocks.get(name) is not None and Decimal(str(stocks[name])) > 0) or "0 шт."
     if key == "price_type":
         return PRICE_LABELS[row[key]]
     if key == "url":

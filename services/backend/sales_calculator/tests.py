@@ -289,6 +289,18 @@ class CalculationTests(UnitTestCase):
             self.assertIn("500", ws["D4"].value)
             self.assertEqual(export_document(result, config, mode, "pdf").read(4), b"%PDF")
 
+    def test_optional_stock_column(self):
+        from openpyxl import load_workbook
+        for mode in ("full", "simple"):
+            config = validate_config({mode + "_column_order": ["logistics", "name"]})
+            self.assertNotIn("stocks", config[mode + "_columns"])
+            self.assertEqual(config[mode + "_column_order"][:2], ["logistics", "stocks"])
+            config = validate_config({mode + "_columns": ["stocks"], "warehouses": ["A"]})
+            result = self.run_order(1, stocks={"A": 3, "B": 4})
+            sheet = load_workbook(export_document(result, config, mode, "xlsx")).active
+            self.assertEqual(sheet["B4"].value, "A: 3 шт.")
+            self.assertEqual(export_document(result, config, mode, "pdf").read(4), b"%PDF")
+
     def test_production_location_in_exports(self):
         from openpyxl import load_workbook
         result = self.run_order(1, production_location="Actual location")
