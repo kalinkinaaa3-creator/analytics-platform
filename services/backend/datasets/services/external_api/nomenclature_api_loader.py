@@ -2,7 +2,7 @@ from analytics.services.bitrix_notify import send_bitrix_message
 import logging
 from decimal import Decimal, InvalidOperation
 
-from django.db import transaction
+from django.db import connection, transaction
 
 from datasets.models import Nomenclature
 from datasets.services.external_api.nomenclature_api_client import (
@@ -131,16 +131,12 @@ def load_nomenclature_from_api() -> dict:
                 "Nomenclature API returned empty list. Existing data will not be deleted."
             )
 
-        objects = [
-            normalize_nomenclature_record(record)
-            for record in rows
-        ]
-
-        objects = [
-            obj
-            for obj in objects
-            if obj.nom_code
-        ]
+        by_code = {}
+        for record in rows:
+            obj = normalize_nomenclature_record(record)
+            if obj.nom_code:
+                by_code[obj.nom_code] = obj
+        objects = list(by_code.values())
 
         logger.info(
             "Nomenclature normalize finished: objects=%s",
@@ -154,6 +150,10 @@ def load_nomenclature_from_api() -> dict:
             )
 
         with transaction.atomic():
+            # Serialize full replacements; readers can still access the previous snapshot.
+            if connection.vendor == "postgresql":
+                with connection.cursor() as cursor:
+                    cursor.execute("LOCK TABLE nomenclature IN SHARE ROW EXCLUSIVE MODE")
             logger.info("Nomenclature PostgreSQL delete started")
 
             deleted_count, _ = Nomenclature.objects.all().delete()
